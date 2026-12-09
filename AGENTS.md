@@ -43,6 +43,7 @@
 ## Структура репозитория
 
 - `.planning/architecture.md` — **единый источник правды по архитектуре и структуре**: архитектурный регламент (слои router → use_cases → public_api, UoW, Result-паттерн, границы модулей, события) + целевая структура директорий `src/`. Читать перед написанием любого кода в `src/`.
+- `.planning/project-description.md` — домен и scope проекта (клиенты — юрлица и ИП, не ДБО). Читать при рабочих вопросах о бизнес-логике; позже заменится на `.planning/PROJECT.md` (создаётся через `/gsd-new-project`).
 - `.planning/codebase/` — карта реального состояния кодовой базы (codebase map от GSD): обновляется через `/gsd-map-codebase`, не является нормативом.
 - `.planning/PROJECT.md`, `.planning/ROADMAP.md`, `.planning/STATE.md` — артефакты GSD planning (создаются через `/gsd-new-project`).
 - В корне репозитория — **только документация и настройки агента**: `.planning/`, `AGENTS.md`, `.opencode/`, `docker-compose.yml`.
