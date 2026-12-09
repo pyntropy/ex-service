@@ -34,7 +34,11 @@
   - `uv run uvicorn app.main:app` — локальный запуск сервиса
   - `uv run pytest` — тесты
   - `uv run ruff check app tests` / `uv run ruff format app tests` — линт и форматирование
-  - CI и docker-compose пока нет.
+- Локальная инфраструктура (корень репозитория): `docker compose up -d` — поднимает
+  postgres 17 (БД сервиса, хост-порт 15432), postgres 17 + Keycloak (IdP, 18080),
+  valkey 8 (кэш/брокер Celery, 16379) и valkey-admin (18081).
+  Переменные — из `.env` (см. `src/.env.example`), дефолты совпадают с compose.
+  CI пока нет.
 
 ## Структура репозитория
 

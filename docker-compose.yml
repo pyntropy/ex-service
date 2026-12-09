@@ -1,0 +1,115 @@
+# Локальная инфраструктура Ex-bank (backend ex-service).
+# Запуск: docker compose up -d
+# Переменные берутся из .env (см. .env.example) или дефолтами ниже.
+# Хост-порты выбраны так, чтобы не конфликтовать с локальными установками (5432/6379/8080 заняты чаще всего).
+
+name: ex-bank
+
+services:
+  # --- БД сервиса ex-service ---
+  postgres:
+    image: postgres:17-alpine
+    container_name: ex-postgres
+    environment:
+      # БД сервиса ex-service
+      POSTGRES_DB: ${EX_DB_NAME:-ex_service}
+      POSTGRES_USER: ${EX_DB_USER:-ex_service}
+      POSTGRES_PASSWORD: ${EX_DB_PASSWORD:-ex_service_dev}
+    ports:
+      - "${EX_DB_PORT:-15432}:5432"
+    volumes:
+      - ex-pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # --- БД Keycloak (отдельный инстанс, не трогает данные сервиса) ---
+  keycloak-postgres:
+    image: postgres:17-alpine
+    container_name: ex-keycloak-postgres
+    environment:
+      POSTGRES_DB: ${KC_DB_NAME:-keycloak}
+      POSTGRES_USER: ${KC_DB_USER:-keycloak}
+      POSTGRES_PASSWORD: ${KC_DB_PASSWORD:-keycloak_dev}
+    volumes:
+      - kc-pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # --- Keycloak (IdP: аутентификация клиентов кабинета) ---
+  keycloak:
+    image: quay.io/keycloak/keycloak:latest
+    container_name: ex-keycloak
+    command:
+      - start-dev
+      - --http-port=8080
+      - --health-enabled=true
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-postgres:5432/${KC_DB_NAME:-keycloak}
+      KC_DB_USERNAME: ${KC_DB_USER:-keycloak}
+      KC_DB_PASSWORD: ${KC_DB_PASSWORD:-keycloak_dev}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_ADMIN_USER:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:-admin_dev}
+    ports:
+      - "${KC_PORT:-18080}:8080"
+    depends_on:
+      keycloak-postgres:
+        condition: service_healthy
+    healthcheck:
+      # В образе нет curl/wget — проверяем health через bash /dev/tcp
+      # (management-порт 9000, путь /health; /q/health/ready в этой сборке отдаёт 404)
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/localhost/9000 &&
+          printf 'GET /health HTTP/1.0\r\n\r\n' >&3 &&
+          head -c 24 <&3 | grep -q ' 200 '
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  # --- Valkey (Redis-совместимый кэш/брокер Celery) ---
+  valkey:
+    image: valkey/valkey:8
+    container_name: ex-valkey
+    command: ["sh", "-c", "exec valkey-server --appendonly yes --requirepass \"$$VALKEY_PASSWORD\""]
+    environment:
+      VALKEY_PASSWORD: ${VALKEY_PASSWORD:-valkey_dev}
+    ports:
+      - "${VALKEY_PORT:-16379}:6379"
+    volumes:
+      - valkey-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli -a \"$$VALKEY_PASSWORD\" ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # --- Веб-админка Valkey ---
+  valkey-admin:
+    image: valkey/valkey-admin:latest
+    container_name: ex-valkey-admin
+    environment:
+      VALKEY_HOST: valkey
+      VALKEY_PORT: 6379
+      VALKEY_PASSWORD: ${VALKEY_PASSWORD:-valkey_dev}
+      VALKEY_TLS: "false"
+    ports:
+      - "${VALKEY_ADMIN_PORT:-18081}:8080"
+    depends_on:
+      valkey:
+        condition: service_healthy
+
+volumes:
+  ex-pg-data:
+  kc-pg-data:
+  valkey-data:
