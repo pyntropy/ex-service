@@ -8,7 +8,7 @@ last_mapped_at: 2026-12-09
 
 ## Статус
 
-Greenfield: код — только каркас (`src/app/main.py`, `src/tests/test_health.py`). Целевая структура зафиксирована в `instructions/project-structure.md` и `AGENTS.md`; раздел «Where to Add New Code» описывает, куда класть новый код.
+Greenfield: код — только каркас (`src/app/main.py`, `src/tests/test_health.py`). Целевая структура зафиксирована в `.planning/architecture.md` и `AGENTS.md`; раздел «Where to Add New Code» описывает, куда класть новый код.
 
 ## Directory Layout
 
@@ -21,7 +21,7 @@ ex-service/
 ├── .opencode/
 │   └── agents/
 │       └── ex-service-expert.md  # Subagent-эксперт по репозиторию
-├── instructions/                 # Корневые спеки (источник истины по поведению)
+├── .planning/                    # Артефакты GSD (codebase map, architecture, planning)
 │   ├── project-description.md    # Домен, сущности, scope, интеграции
 │   ├── architecture.md     # Правила кода и слои
 │   ├── project-structure.md      # Целевая структура src/
@@ -36,7 +36,7 @@ ex-service/
         └── test_health.py        # Дымовой тест health-эндпоинта
 ```
 
-## Целевая структура `src/` (норматив, по `instructions/project-structure.md`)
+## Целевая структура `src/` (норматив, по `.planning/architecture.md`)
 
 ```
 src/
@@ -85,7 +85,7 @@ src/
 
 ## Directory Purposes
 
-**`instructions/`:**
+**`.planning/architecture.md`:**
 - Purpose: корневые спеки — источник истины по поведению системы (сущности, процессы, API, конвенции).
 - Contains: Markdown-спеки; файлы подключены как инструкции агентов через `opencode.json`.
 - Key files: `project-description.md`, `architecture.md`, `project-structure.md`.
@@ -112,7 +112,7 @@ src/
 **Configuration:**
 - `src/pyproject.toml`: зависимости (fastapi, sqlalchemy[asyncio], asyncpg, alembic, pydantic, pydantic-settings, uvicorn), ruff (line-length 100, py312, select E/F/I/UP/B), pytest (testpaths = tests).
 - `src/.env.example`: шаблон env (существует; значения не читать в артефактах).
-- `opencode.json`: инструкции агентов (`AGENTS.md`, `instructions/**/*.md`).
+- `opencode.json`: инструкции агентов (`AGENTS.md`, `.planning/architecture.md`).
 - `AGENTS.md`: команды разработки, неизменные принципы, архитектурный регламент.
 
 **Core Logic (цель):**
@@ -136,7 +136,7 @@ src/
 - События: `<Entity><PastTenseVerb>Event` (`DocumentSignedEvent`).
 - Контракты: `<Module>PublicApiProtocol`.
 
-**Docstrings/comments:** на русском (что делает, параметры, возврат, побочные эффекты); имена сущностей — в терминологии `instructions/`.
+**Docstrings/comments:** на русском (что делает, параметры, возврат, побочные эффекты); имена сущностей — в терминологии `.planning/architecture.md`.
 
 ## Where to Add New Code
 

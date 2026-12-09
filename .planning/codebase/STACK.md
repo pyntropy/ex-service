@@ -6,7 +6,7 @@ last_mapped_at: 2026-12-09
 
 **Analysis Date:** 2026-12-09
 
-> Статус: greenfield — есть только каркас приложения (`src/app/main.py` с health-эндпоинтом) и локальная инфраструктура (`docker-compose.yml`). Целевой стек зафиксирован в `src/pyproject.toml`, `AGENTS.md` и `instructions/`.
+> Статус: greenfield — есть только каркас приложения (`src/app/main.py` с health-эндпоинтом) и локальная инфраструктура (`docker-compose.yml`). Целевой стек зафиксирован в `src/pyproject.toml`, `AGENTS.md` и `.planning/architecture.md`.
 
 ## Languages
 
@@ -43,6 +43,7 @@ last_mapped_at: 2026-12-09
 **Build/Dev:**
 - hatchling — build-backend (`[build-system]` в `src/pyproject.toml`, wheel-таргет `packages = ["app"]`)
 - ruff 0.17.6 — линт и форматирование: `uv run ruff check app tests` / `uv run ruff format app tests`; правила `E, F, I, UP, B`, line-length 100, target py312 (`[tool.ruff]` в `src/pyproject.toml`)
+- ty (планируется) — статическая проверка типов (type checker), добавлен в `dev`-зависимости
 
 ## Key Dependencies
 
@@ -58,15 +59,15 @@ last_mapped_at: 2026-12-09
 
 **Запланированные (в зависимостях пока отсутствуют):**
 - Celery (брокер — Valkey/Redis; см. `docker-compose.yml`) — фоновые задачи
-- КриптоПро (УКЭП), S3/MinIO, Kafka — внешние интеграции (см. `INTEGRATIONS.md`), адаптеры будут в `src/infrastructure/` по `instructions/project-structure.md`
+- КриптоПро (УКЭП), S3/MinIO, Kafka — внешние интеграции (см. `INTEGRATIONS.md`), адаптеры будут в `src/infrastructure/` по `.planning/architecture.md`
 
 ## Configuration
 
 **Environment:**
-- Переменные — через `pydantic-settings`, целевой файл `src/app/core/config.py` (по `instructions/architecture.md`)
+- Переменные — через `pydantic-settings`, целевой файл `src/app/core/config.py` (по `.planning/architecture.md`)
 - Пример: `src/.env.example` (копируется в `src/.env`, который gitignore-ится по `.gitignore`)
 - Ключевые переменные: `EX_DB_URL`, `VALKEY_URL`, `KC_ISSUER`, `KC_CLIENT_ID`, `KC_CLIENT_SECRET` (значения по умолчанию совпадают с `docker-compose.yml`)
-- Код должен быть переносим между SQLite и Postgres (generic-типы SQLAlchemy, `instructions/architecture.md`)
+- Код должен быть переносим между SQLite и Postgres (generic-типы SQLAlchemy, `.planning/architecture.md`)
 
 **Build:**
 - `src/pyproject.toml` — метаданные проекта, зависимости, ruff/pytest-конфиг, hatchling-build

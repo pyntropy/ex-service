@@ -42,15 +42,11 @@
 
 ## Структура репозитория
 
-- `instructions/` — корневые спеки: описание сущностей, процессов, API и архитектурный регламент. Источник истины по поведению системы. Файлы подключены как инструкции агента через `instructions` в `opencode.json`.
-- [`instructions/project-description.md`](instructions/project-description.md) — что за проект, домен и scope. Читать первым, если не знаком с задачей — даёт бизнес-контекст, которого нет в коде.
-- [`instructions/architecture.md`](instructions/architecture.md) — архитектурный регламент: слои (router → use_cases → public_api), UoW, Result-паттерн, границы модулей, события. Единственный источник правды по архитектуре. Читать перед написанием любого кода в `src/`.
-- [`instructions/project-structure.md`](instructions/project-structure.md) — целевая структура кода в `src/`: модули, слои, стек. Сверять с ней расположение новых модулей.
-- [`instructions/documentation-map.md`](instructions/documentation-map.md) — карта документации: что в каких файлах/папках лежит и в каком порядке читать.
-- `.planning/` — артефакты GSD: codebase map (`codebase/`), planning-артефакты (`PROJECT.md`, `ROADMAP.md`, `STATE.md`, фазы). Не источник истины по коду — карта реального состояния, обновляется через `/gsd-map-codebase`.
-- В корне репозитория — **только документация и настройки агента**: `instructions/`, `.planning/`, `AGENTS.md`, `.opencode/`.
+- `.planning/architecture.md` — **единый источник правды по архитектуре и структуре**: архитектурный регламент (слои router → use_cases → public_api, UoW, Result-паттерн, границы модулей, события) + целевая структура директорий `src/`. Читать перед написанием любого кода в `src/`.
+- `.planning/codebase/` — карта реального состояния кодовой базы (codebase map от GSD): обновляется через `/gsd-map-codebase`, не является нормативом.
+- `.planning/PROJECT.md`, `.planning/ROADMAP.md`, `.planning/STATE.md` — артефакты GSD planning (создаются через `/gsd-new-project`).
+- В корне репозитория — **только документация и настройки агента**: `.planning/`, `AGENTS.md`, `.opencode/`, `docker-compose.yml`.
 - `src/` — **корень Python-проекта** (uv): импортируемый пакет приложения `src/app/` (импорты вида `from app....`) + файлы тулинга и артефакты (`pyproject.toml`, `uv.lock`, `tests/`, `.env.example`, `.venv/`). `.venv/` — gitignore-аемое установленное окружение (не код программы).
-- `docker-compose.yml` — локальная инфраструктура (в корне, не часть Python-проекта).
 
 ## Конвенции
 

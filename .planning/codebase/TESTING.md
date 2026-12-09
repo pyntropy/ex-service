@@ -7,7 +7,7 @@ last_mapped_at: 2026-12-09
 **Analysis Date:** 2026-12-09
 
 > Код пока greenfield: есть один дымовой тест `src/tests/test_health.py`.
-> Структура и правила — по `AGENTS.md` §13 и `instructions/architecture.md`
+> Структура и правила — по `AGENTS.md` §13 и `.planning/architecture.md`
 > (зафиксированы целевые паттерны, применяй их к новому коду).
 
 ## Test Framework
@@ -33,7 +33,7 @@ Coverage-инструмент (pytest-cov) пока не подключён — 
 
 **Location:**
 - Отдельный каталог `src/tests/` (не co-located). Целевая структура
-  (`instructions/project-structure.md`):
+  (`.planning/architecture.md`):
 ```
 src/tests/
 ├── unit/            # UseCase + FakeUoW + FakePublicApi (без БД, без HTTP)
@@ -84,7 +84,7 @@ def test_health_returns_ok() -> None:
   no БД, no HTTP. Fakes — обычные классы с теми же методами, что и реальные
   порты/UoW; пиши их рядом с тестами или в `tests/unit/fakes.py`.
 - Для портов (S3/MinIO, Kafka, КриптоПро, АБС) существуют mock-адаптеры
-  (`infrastructure/.../mock_adapter.py` по `instructions/project-structure.md`) —
+  (`infrastructure/.../mock_adapter.py` по `.planning/architecture.md`) —
   выбирай mock-адаптер через env в `core/config.py`, а не `if` в бизнес-коде.
 - Use Case получает зависимости через конструктор — подставляй fake в конструкторе.
 

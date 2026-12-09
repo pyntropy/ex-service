@@ -9,8 +9,8 @@ last_mapped_at: 2026-12-09
 ## Tech Debt
 
 **Архитектурный регламент описан, но не реализован (нет кода модулей):**
-- Issue: `instructions/architecture.md` и `instructions/project-structure.md` фиксируют целевую структуру (`src/app/core/`, `src/app/modules/`, `src/app/shared/`, `src/app/infrastructure/`), но в `src/app/` только один файл `main.py` (health-эндпоинт). Ни `core/config.py`, ни `core/database.py`, ни `modules/`, ни UoW, ни event_bus — ничего из регламента.
-- Files: `src/app/main.py`, `instructions/project-structure.md`, `instructions/architecture.md`
+- Issue: `.planning/architecture.md` и `.planning/architecture.md` фиксируют целевую структуру (`src/app/core/`, `src/app/modules/`, `src/app/shared/`, `src/app/infrastructure/`), но в `src/app/` только один файл `main.py` (health-эндпоинт). Ни `core/config.py`, ни `core/database.py`, ни `modules/`, ни UoW, ни event_bus — ничего из регламента.
+- Files: `src/app/main.py`, `.planning/architecture.md`, `.planning/architecture.md`
 - Impact: каждый новый модуль будет придумывать свою структуру; расхождение между документированным контрактом и реальностью растёт с каждым коммитом.
 - Fix approach: первый код-фазой создать каркас `src/app/core/` (config, database, exceptions, result) и один эталонный модуль по регламенту, дальше по нему шаблонизировать остальные.
 
@@ -26,17 +26,11 @@ last_mapped_at: 2026-12-09
 
 ## Security Considerations
 
-**Дефолтные пароли в `docker-compose.yml`:**
-- Risk: compose задаёт дефолты `POSTGRES_PASSWORD: ex_service_dev`, `KC_BOOTSTRAP_ADMIN_PASSWORD: admin_dev`, `VALKEY_PASSWORD: valkey_dev`. Если compose поднят в общем окружении без `.env`, сервисы слушают порты 15432/18080/16379 с предсказуемыми паролями.
-- Files: `docker-compose.yml`
-- Current mitigation: пароли только в dev-режиме, хост-порты нестандартные; переменные задокументированы в `src/.env.example`.
-- Recommendations: при появлении боевого окружения обязать `.env` без дефолтов (`${EX_DB_PASSWORD:?...}`), запретить `start-dev` у Keycloak в проде.
-
 **Аутентификация отсутствует, хотя Keycloak уже в инфраструктуре:**
 - Risk: сервис не имеет ни JWT-проверки, ни интеграции с Keycloak; первый же приватный эндпоинт может быть выложен без авторизации.
 - Files: `src/app/main.py`, `docker-compose.yml`
 - Current mitigation: есть только публичный `/api/v1/health`.
-- Recommendations: до первого реального эндпоинта реализовать `core/security.py` (JWT, `Depends(get_current_user)`) по `instructions/architecture.md` §12.
+- Recommendations: до первого реального эндпоинта реализовать `core/security.py` (JWT, `Depends(get_current_user)`) по `.planning/architecture.md` §12.
 
 **PII-маскирование не реализовано:**
 - Risk: регламент требует маскирования ПДн во всех логах (ФИО, паспорт, счета), но логгера нет вообще — первый лог с данными клиента уйдёт немаскированным.
@@ -52,7 +46,7 @@ last_mapped_at: 2026-12-09
 
 **Хрупкость инфраструктуры: нет CI, нет миграций:**
 - Files: `docker-compose.yml`, `src/pyproject.toml` (отсутствует `.importlinter`, `tests/test_architecture.py`, `alembic/`)
-- Why fragile: `instructions/architecture.md` §10–11 и §13 требуют import-linter-контрактов и теста границ, но эти файлы не созданы — границы модулей пока не принуждаются автоматически, только текстом регламента. CI отсутствует («CI пока нет» — AGENTS.md), значит нарушение границ не блокируется до слияния.
+- Why fragile: `.planning/architecture.md` §10–11 и §13 требуют import-linter-контрактов и теста границ, но эти файлы не созданы — границы модулей пока не принуждаются автоматически, только текстом регламента. CI отсутствует («CI пока нет» — AGENTS.md), значит нарушение границ не блокируется до слияния.
 - Safe modification: любой новый модуль добавлять вместе с `.importlinter`-контрактом и `tests/test_architecture.py`, иначе границы держатся только на дисциплине.
 - Test coverage: 1 smoke-тест (`src/tests/test_health.py`); структура `tests/unit/`, `tests/integration/` из регламента не заведена.
 
@@ -73,7 +67,7 @@ last_mapped_at: 2026-12-09
 - Blocks: всё, что начинается после health-эндпоинта: регистрация контрактов модулей (`discover_modules()`), монтирование роутеров под `/api/v1`, RFC 7807 error handling, UoW, события, audit.
 
 **Отсутствуют тулинг-контракты границ:**
-- Problem: `.importlinter`, `tests/test_architecture.py`, `alembic/`, docker-compose для MinIO/Kafka (упомянуты в `instructions/project-structure.md`) не созданы.
+- Problem: `.importlinter`, `tests/test_architecture.py`, `alembic/`, docker-compose для MinIO/Kafka (упомянуты в `.planning/architecture.md`) не созданы.
 - Blocks: автоматическое принуждение границ модулей и миграции схемы; без них регламент исполняется только вручную на ревью.
 
 ## Test Coverage Gaps
@@ -81,8 +75,8 @@ last_mapped_at: 2026-12-09
 **Покрыто только живость сервиса:**
 - What's not tested: конфигурация, БД, любой бизнес-код (его ещё нет), поведение при ошибках, интеграционные сценарии.
 - Files: `src/tests/test_health.py` (единственный тест), отсутствует `src/tests/unit/`, `src/tests/integration/`
-- Risk: при появлении первого модуля тестовая обвязка (FakeUoW, тестовая БД) будет писаться с нуля, велик соблазн покрыть только success-путь (нарушение `instructions/architecture.md` §13: «Каждый Use Case обязан иметь unit-тест на успех и на каждый Err-сценарий»).
-- Priority: High — заложить структуру `tests/unit/` + `tests/integration/` и тест границ (`test_architecture.py`) одновременно с первым модулем.
+- Risk: при появлении первого модуля тестовая обвязка (FakeUoW, тестовая БД) будет писаться с нуля, велик соблазн покрыть только success-путь (нарушение `.planning/architecture.md` §13: «Каждый Use Case обязан иметь unit-тест на успех и на каждый Err-сценарий»).
+- Priority: Medium — заложить структуру `tests/unit/` + `tests/integration/` и тест границ (`test_architecture.py`) одновременно с первым модулем.
 
 ---
 
