@@ -59,7 +59,7 @@ last_mapped_at: 2026-12-09
 
 **Запланированные (в зависимостях пока отсутствуют):**
 - Celery (брокер — Valkey/Redis; см. `docker-compose.yml`) — фоновые задачи
-- КриптоПро (УКЭП), S3/MinIO, Kafka — внешние интеграции (см. `INTEGRATIONS.md`), адаптеры будут в `src/infrastructure/` по `.planning/architecture.md`
+- КриптоПро (УКЭП), S3/MinIO, Kafka — внешние интеграции (см. `INTEGRATIONS.md`), адаптеры будут в `src/app/infrastructure/` по `.planning/architecture.md`
 
 ## Configuration
 

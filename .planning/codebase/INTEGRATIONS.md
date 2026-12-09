@@ -12,22 +12,22 @@ last_mapped_at: 2026-12-09
 
 **Банковская система (АБС):**
 - Источник истины по продуктам: заявки, статусы продуктов, входящие документы/выгрузки. Кабинет не проводит операции (не ДБО).
-  - SDK/Client: не реализован; целевой адаптер `src/infrastructure/abs_bank/mock_abs_adapter.py` (+ боевой) по `.planning/architecture.md`
+  - SDK/Client: не реализован; целевой адаптер `src/app/infrastructure/abs_bank/mock_abs_adapter.py` (+ боевой) по `.planning/architecture.md`
   - Auth: не определён
 
 **КриптоПро / УКЭП:**
 - Подписание документов и заявок (усиленная КЭП).
-  - SDK/Client: не реализован; целевой адаптер `src/infrastructure/crypto/cryptopro_adapter.py` + mock-адаптер
+  - SDK/Client: не реализован; целевой адаптер `src/app/infrastructure/crypto/cryptopro_adapter.py` + mock-адаптер
   - Auth: не определён
 
 **S3/MinIO:**
 - Хранение документов (файлы, формируемые формы).
-  - SDK/Client: не реализован; целевой порт `FileStoragePort` (`src/app/core/ports.py`) и адаптеры `src/infrastructure/storage/`
+  - SDK/Client: не реализован; целевой порт `FileStoragePort` (`src/app/core/ports.py`) и адаптеры `src/app/infrastructure/storage/`
   - Auth: не определён
 
 **Kafka:**
 - Событийный обмен внутри компании с другими сервисами; рассматривается как брокер для Celery. Внешних потребителей событий нет.
-  - SDK/Client: не реализован; целевой `MessageBrokerPort` и адаптеры `src/infrastructure/brokers/`
+  - SDK/Client: не реализован; целевой `MessageBrokerPort` и адаптеры `src/app/infrastructure/brokers/`
   - Auth: не определён
 
 **Гос-системы (СМЭВ, ФНС):**
@@ -42,7 +42,7 @@ last_mapped_at: 2026-12-09
   - Порт хоста: 15432 (обходного конфликта с локальным 5432)
 
 **File Storage:**
-- Целевая: S3/MinIO (адаптеры в `src/infrastructure/storage/`); в compose сервис пока не поднят.
+- Целевая: S3/MinIO (адаптеры в `src/app/infrastructure/storage/`); в compose сервис пока не поднят.
 
 **Caching:**
 - Valkey 8 (`valkey/valkey:8` в `docker-compose.yml`, порт хоста 16379, AOF + пароль)
@@ -90,7 +90,7 @@ last_mapped_at: 2026-12-09
 ## Webhooks & Callbacks
 
 **Incoming:**
-- Not detected (входящие статусы из АБС планируются через `src/modules/documents/consumers.py` — по `.planning/architecture.md`)
+- Not detected (входящие статусы из АБС планируются через `src/app/modules/documents/consumers.py` — по `.planning/architecture.md`)
 
 **Outgoing:**
 - Доменные события публикуются в event_bus строго после `uow.commit()` (transactional outbox, `AGENTS.md` §4); контракты — `src/app/shared/events.py`. Код не реализован.

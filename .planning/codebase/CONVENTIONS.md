@@ -127,7 +127,7 @@ last_mapped_at: 2026-12-09
 
 ## Module Design
 
-**Структура `src/modules/<name>/` (целевая, `.planning/architecture.md`):**
+**Структура `src/app/modules/<name>/` (целевая, `.planning/architecture.md`):**
 `router.py`, `schemas.py`, `models.py`, `repository.py` (private),
 `public_api.py`, `event_handlers.py`, `use_cases/`, `queries/`, `ports.py`, `README.md`.
 

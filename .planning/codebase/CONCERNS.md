@@ -6,77 +6,47 @@ last_mapped_at: 2026-12-09
 
 **Analysis Date:** 2026-12-09
 
+Проект на старте (greenfield): каркас FastAPI + дымовой тест, линт и тесты проходят.
+Опасения и долг накапливаются по мере появления кода — аудит обновляется через `/gsd-map-codebase`.
+
+Сейчас актуальных опасений нет.
+
 ## Tech Debt
 
-**Архитектурный регламент описан, но не реализован (нет кода модулей):**
-- Issue: `.planning/architecture.md` и `.planning/architecture.md` фиксируют целевую структуру (`src/app/core/`, `src/app/modules/`, `src/app/shared/`, `src/app/infrastructure/`), но в `src/app/` только один файл `main.py` (health-эндпоинт). Ни `core/config.py`, ни `core/database.py`, ни `modules/`, ни UoW, ни event_bus — ничего из регламента.
-- Files: `src/app/main.py`, `.planning/architecture.md`, `.planning/architecture.md`
-- Impact: каждый новый модуль будет придумывать свою структуру; расхождение между документированным контрактом и реальностью растёт с каждым коммитом.
-- Fix approach: первый код-фазой создать каркас `src/app/core/` (config, database, exceptions, result) и один эталонный модуль по регламенту, дальше по нему шаблонизировать остальные.
-
-**Конфиг-загрузка не реализована, хотя зависимости объявлены:**
-- Issue: `pyproject.toml` включает `pydantic-settings`, `sqlalchemy[asyncio]`, `asyncpg`, `alembic` — ни один не используется: нет `core/config.py`, `core/database.py`, каталога `alembic/`.
-- Files: `src/pyproject.toml`, `src/app/main.py`
-- Impact: неиспользуемые зависимости усложняют аудит и lock-файл; при появлении первого модуля легко захардкодить DSN, нарушив правило «параметры только из env».
-- Fix approach: создать `src/app/core/config.py` на pydantic-settings и `core/database.py` с AsyncSession в первой же код-фазе; alembic инициализировать (`uv run alembic init`) сразу. Переменные задокументированы в `src/.env.example`.
+Нет — кодовая база только начинается.
 
 ## Known Bugs
 
-**Не обнаружено:** в текущем коде (`src/app/main.py`, `src/tests/test_health.py`) ошибок нет; `ruff check` и `pytest` проходят (1 тест, 1 дымовой).
+Не обнаружено: `ruff check` и `pytest` проходят.
 
 ## Security Considerations
 
-**Аутентификация отсутствует, хотя Keycloak уже в инфраструктуре:**
-- Risk: сервис не имеет ни JWT-проверки, ни интеграции с Keycloak; первый же приватный эндпоинт может быть выложен без авторизации.
-- Files: `src/app/main.py`, `docker-compose.yml`
-- Current mitigation: есть только публичный `/api/v1/health`.
-- Recommendations: до первого реального эндпоинта реализовать `core/security.py` (JWT, `Depends(get_current_user)`) по `.planning/architecture.md` §12.
-
-**PII-маскирование не реализовано:**
-- Risk: регламент требует маскирования ПДн во всех логах (ФИО, паспорт, счета), но логгера нет вообще — первый лог с данными клиента уйдёт немаскированным.
-- Files: `src/app/` (отсутствует `core/logger.py`)
-- Current mitigation: логирование как таковое не используется.
-- Recommendations: заложить `core/logger.py` со structlog и маскированием до появления бизнес-данных.
+Нет критичных: публичный эндпоинт один (`/api/v1/health`), ПДн не обрабатываются.
+Замечание на будущее (не concern сейчас): при появлении приватных эндпоинтов — JWT через `core/security.py`; дефолтные пароли compose допустимы только для dev-контура.
 
 ## Performance Bottlenecks
 
-**Не обнаружено:** кодовая база — один health-эндпоинт, синхронных блокирующих вызовов и тяжёлых операций нет. Потенциальный риск на будущее: sync-вызовы в async-контексте при интеграции с АБС/КриптоПро — по регламенту только через `run_in_threadpool`.
+Не применимо — нагрузки и тяжёлых операций нет.
 
 ## Fragile Areas
 
-**Хрупкость инфраструктуры: нет CI, нет миграций:**
-- Files: `docker-compose.yml`, `src/pyproject.toml` (отсутствует `.importlinter`, `tests/test_architecture.py`, `alembic/`)
-- Why fragile: `.planning/architecture.md` §10–11 и §13 требуют import-linter-контрактов и теста границ, но эти файлы не созданы — границы модулей пока не принуждаются автоматически, только текстом регламента. CI отсутствует («CI пока нет» — AGENTS.md), значит нарушение границ не блокируется до слияния.
-- Safe modification: любой новый модуль добавлять вместе с `.importlinter`-контрактом и `tests/test_architecture.py`, иначе границы держатся только на дисциплине.
-- Test coverage: 1 smoke-тест (`src/tests/test_health.py`); структура `tests/unit/`, `tests/integration/` из регламента не заведена.
+Не применимо — ломаться пока нечему.
 
 ## Scaling Limits
 
-**Не применимо:** система не имеет нагрузки и кода; лимитов масштабирования нет. Единственный заметный факт: Keycloak в dev-режиме (`start-dev`) не пригоден для нагрузки — только локальная разработка.
+Не применимо.
 
 ## Dependencies at Risk
 
-**Не обнаружено критичного:** зависимости свежие и мейнтейнимые (`fastapi>=0.115`, `sqlalchemy[asyncio]>=2.0`, `asyncpg>=0.30`, `alembic>=1.14`, `pydantic>=2.9`). Замечания:
-- `httpx` + `starlette.testclient` дают `StarletteDeprecationWarning` («install `httpx2` instead») при прогоне pytest — следить за совместимостью при обновлении FastAPI/Starlette.
+Не обнаружено критичного. мелочь: `httpx` + `starlette.testclient` дают `StarletteDeprecationWarning` при прогоне pytest — следить за совместимостью при обновлении FastAPI/Starlette.
 
 ## Missing Critical Features
 
-**Каркас приложения пуст (greenfield):**
-- Problem: нет ни одного бизнес-модуля, БД-слоя, DI, exception-обработчиков, конфигурации. `main.py` — только `FastAPI()` + health.
-- Files: `src/app/main.py`
-- Blocks: всё, что начинается после health-эндпоинта: регистрация контрактов модулей (`discover_modules()`), монтирование роутеров под `/api/v1`, RFC 7807 error handling, UoW, события, audit.
-
-**Отсутствуют тулинг-контракты границ:**
-- Problem: `.importlinter`, `tests/test_architecture.py`, `alembic/`, docker-compose для MinIO/Kafka (упомянуты в `.planning/architecture.md`) не созданы.
-- Blocks: автоматическое принуждение границ модулей и миграции схемы; без них регламент исполняется только вручную на ревью.
+Не применимо для старта: функциональность появляется фазами по ROADMAP.md.
 
 ## Test Coverage Gaps
 
-**Покрыто только живость сервиса:**
-- What's not tested: конфигурация, БД, любой бизнес-код (его ещё нет), поведение при ошибках, интеграционные сценарии.
-- Files: `src/tests/test_health.py` (единственный тест), отсутствует `src/tests/unit/`, `src/tests/integration/`
-- Risk: при появлении первого модуля тестовая обвязка (FakeUoW, тестовая БД) будет писаться с нуля, велик соблазн покрыть только success-путь (нарушение `.planning/architecture.md` §13: «Каждый Use Case обязан иметь unit-тест на успех и на каждый Err-сценарий»).
-- Priority: Medium — заложить структуру `tests/unit/` + `tests/integration/` и тест границ (`test_architecture.py`) одновременно с первым модулем.
+Покрыто только живость сервиса (`src/tests/test_health.py`) — для greenfield это норма. Структура `tests/unit/` + `tests/integration/` заводится вместе с первым модулем (регламент: `.planning/architecture.md` §13).
 
 ---
 
