@@ -52,7 +52,7 @@
 
 ## Архитектура (high-level)
 
-Backend на Python + FastAPI, БД — Postgres, ORM — SQLAlchemy 2.0 (с самого начала), миграции — Alembic. Архитектурный регламент (модули, слои, UoW, события, порты/адаптеры) — [project-structure.md](./project-structure.md) и [coding-conventions.md](./coding-conventions.md).
+Backend на Python + FastAPI, БД — Postgres, ORM — SQLAlchemy 2.0 (с самого начала), миграции — Alembic. Архитектурный регламент (модули, слои, UoW, события, порты/адаптеры) — [architecture.md](./architecture.md) и [project-structure.md](./project-structure.md).
 
 Подсистемы: вертикальные бизнес-модули (`identity`, `kyc`, `documents`, `communications`, `tasks`, `accounts`, `credits`, `trade_finance`, `audit`), инфраструктурные адаптеры (MinIO/S3, Kafka, КриптоПро, АБС — боевой и mock), transactional outbox для доменных событий. Основной поток данных: клиент подаёт заявку/документ → модули продукта валидируют и заводят жизненный цикл → обмен со статусами АБС через адаптер → события и задачи в календаре → аудит критичных операций.
 

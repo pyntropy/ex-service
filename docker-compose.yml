@@ -1,6 +1,6 @@
 # Локальная инфраструктура Ex-bank (backend ex-service).
 # Запуск: docker compose up -d
-# Переменные берутся из .env (см. .env.example) или дефолтами ниже.
+# Переменные берутся из .env (см. src/.env.example) или дефолтами ниже.
 # Хост-порты выбраны так, чтобы не конфликтовать с локальными установками (5432/6379/8080 заняты чаще всего).
 
 name: ex-bank
@@ -43,7 +43,7 @@ services:
 
   # --- Keycloak (IdP: аутентификация клиентов кабинета) ---
   keycloak:
-    image: quay.io/keycloak/keycloak:latest
+    image: quay.io/keycloak/keycloak:26.4
     container_name: ex-keycloak
     command:
       - start-dev
@@ -96,7 +96,7 @@ services:
 
   # --- Веб-админка Valkey ---
   valkey-admin:
-    image: valkey/valkey-admin:latest
+    image: docker.io/valkey/valkey-admin:0.7.1
     container_name: ex-valkey-admin
     environment:
       VALKEY_HOST: valkey

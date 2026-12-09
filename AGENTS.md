@@ -4,7 +4,7 @@
 
 - Общение с пользователем, документация, комментарии в инструкциях и скиллах — на русском.
 - Названия переменных, функций, файлов и спец-термины (API, ORM, FastAPI и т.п.) — на английском.
-- Docstring'и и комментарии в коде — на русском (детали: [`instructions/coding-conventions.md`](instructions/coding-conventions.md)).
+- Docstring'и и комментарии в коде — на русском.
 
 ## Тон
 
@@ -42,14 +42,15 @@
 
 ## Структура репозитория
 
-- `instructions/` — основная (корневая) спецификация: описание сущностей, процессов, API. Источник истины по поведению системы. Файлы подключены как инструкции агента через `instructions` в `opencode.json`.
+- `instructions/` — корневые спеки: описание сущностей, процессов, API и архитектурный регламент. Источник истины по поведению системы. Файлы подключены как инструкции агента через `instructions` в `opencode.json`.
 - [`instructions/project-description.md`](instructions/project-description.md) — что за проект, домен и scope. Читать первым, если не знаком с задачей — даёт бизнес-контекст, которого нет в коде.
-- [`instructions/documentation-map.md`](instructions/documentation-map.md) — карта документации: что в каких файлах/папках лежит и в каком порядке читать. Читать перед тем, как искать конкретную спеку (сущности, процессы, API).
-- [`instructions/coding-conventions.md`](instructions/coding-conventions.md) — правила кода и слоистая архитектура (controller → service → repository). Читать перед написанием любого кода в `src/`.
-- [`instructions/project-structure.md`](instructions/project-structure.md) — целевая структура кода в `src/` (черновик). Сверять с ней расположение новых модулей и слоёв.
-- В корне репозитория — **только документация и настройки агента**: `instructions/`, `openspec/`, `AGENTS.md`, `.opencode/`.
+- [`instructions/architecture.md`](instructions/architecture.md) — архитектурный регламент: слои (router → use_cases → public_api), UoW, Result-паттерн, границы модулей, события. Единственный источник правды по архитектуре. Читать перед написанием любого кода в `src/`.
+- [`instructions/project-structure.md`](instructions/project-structure.md) — целевая структура кода в `src/`: модули, слои, стек. Сверять с ней расположение новых модулей.
+- [`instructions/documentation-map.md`](instructions/documentation-map.md) — карта документации: что в каких файлах/папках лежит и в каком порядке читать.
+- `.planning/` — артефакты GSD: codebase map (`codebase/`), planning-артефакты (`PROJECT.md`, `ROADMAP.md`, `STATE.md`, фазы). Не источник истины по коду — карта реального состояния, обновляется через `/gsd-map-codebase`.
+- В корне репозитория — **только документация и настройки агента**: `instructions/`, `.planning/`, `AGENTS.md`, `.opencode/`.
 - `src/` — **корень Python-проекта** (uv): импортируемый пакет приложения `src/app/` (импорты вида `from app....`) + файлы тулинга и артефакты (`pyproject.toml`, `uv.lock`, `tests/`, `.env.example`, `.venv/`). `.venv/` — gitignore-аемое установленное окружение (не код программы).
-- `openspec/changes/` — рабочие спецификации и change-предложения, созданные **на основании** корневых спеков из `instructions/`. Здесь только точечные имплементации (что и как менять), а не определения системы.
+- `docker-compose.yml` — локальная инфраструктура (в корне, не часть Python-проекта).
 
 ## Конвенции
 

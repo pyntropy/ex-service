@@ -23,7 +23,7 @@ ex-service/
 │       └── ex-service-expert.md  # Subagent-эксперт по репозиторию
 ├── instructions/                 # Корневые спеки (источник истины по поведению)
 │   ├── project-description.md    # Домен, сущности, scope, интеграции
-│   ├── coding-conventions.md     # Правила кода и слои
+│   ├── architecture.md     # Правила кода и слои
 │   ├── project-structure.md      # Целевая структура src/
 │   └── documentation-map.md      # Карта документации
 └── src/                          # Корень Python-проекта (uv, Python >=3.12)
@@ -88,7 +88,7 @@ src/
 **`instructions/`:**
 - Purpose: корневые спеки — источник истины по поведению системы (сущности, процессы, API, конвенции).
 - Contains: Markdown-спеки; файлы подключены как инструкции агентов через `opencode.json`.
-- Key files: `project-description.md`, `coding-conventions.md`, `project-structure.md`.
+- Key files: `project-description.md`, `architecture.md`, `project-structure.md`.
 
 **`src/`:**
 - Purpose: корень Python-проекта (uv): импортируемый пакет `app/` + тулинг.
@@ -125,7 +125,7 @@ src/
 
 **Files:**
 - Python: snake_case — `main.py`, `test_health.py`, `use_cases/<verb>_<noun>.py` (норматив: `verify_authority.py`, `sign_document.py`).
-- Документация/спеки: kebab-case — `project-description.md`, `coding-conventions.md`.
+- Документация/спеки: kebab-case — `project-description.md`, `architecture.md`.
 
 **Directories:**
 - Модули — lowercase без подчёркиваний: `identity`, `kyc`, `documents`, `communications`, `tasks`, `accounts`, `credits`, `trade_finance`, `audit`.

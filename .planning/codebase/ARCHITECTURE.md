@@ -161,7 +161,7 @@ last_mapped_at: 2026-12-09
 - **Global state:** запрещены модульные синглтоны; зависимости — только DI через конструктор Use Case.
 - **Circular imports:** запрещены на уровне регламента; принуждаются `.importlinter` (`tests/test_architecture.py`).
 - **Импорты:** только «вниз» и только через `public_api` чужих модулей; `src/modules/*` не импортирует `infrastructure/` напрямую (только порты).
-- **Переносимость БД:** код переносим между SQLite и Postgres — generic-типы SQLAlchemy, без диалект-специфики (по `instructions/coding-conventions.md`).
+- **Переносимость БД:** код переносим между SQLite и Postgres — generic-типы SQLAlchemy, без диалект-специфики (по `instructions/architecture.md`).
 - **Audit:** `audit_logs` — append-only, UPDATE/DELETE запрещены; критичные операции обязаны порождать событие для `audit/`.
 - **Персональные данные:** логирование только через `core/logger.py` с маскированием (ФИО, паспорт, счета).
 - **Frontend:** UI-код в этом репозитории запрещён (отдельный Vue-проект).

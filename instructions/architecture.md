@@ -1,68 +1,4 @@
-# Coding conventions
-
-Правила написания кода для `ex-service` (Ex-bank). Читать перед реализацией любой фичи.
-Слоистая архитектура: **controller (router) → service → repository**.
-
-## Структура `src/app/`
-
-Каноническая целевая структура — в [project-structure.md](./project-structure.md):
-вертикальные бизнес-модули (`modules/<name>/`), внутри каждого — слои
-`api/ → services/ → repositories/` плюс `models/` и `schemas/`.
-Сквозные вещи — в `core/`, `common/`, `integrations/`, `messaging/`.
-
-## Слои и границы
-
-- **Controller (modules/<name>/api/)**: приём request, валидация через Pydantic-схемы, вызов service,
-  формирование response. Никакой бизнес-логики и работы с БД.
-- **Service (modules/<name>/services/)**: бизнес-правила и оркестрация. Не знает про HTTP
-  (не возвращает `Response`, не бросает `HTTPException`) и не содержит SQL.
-- **Repository (modules/<name>/repositories/)**: только доступ к данным через
-  SQLAlchemy ORM-запросы (`select()`, session, unit of work). Raw SQL не пишем;
-  бизнес-логики не содержит. Возвращает доменные модели/DTO, не HTTP-сущности.
-- Вызовы только «вниз»: api → service → repository. Обратных и «горизонтальных»
-  вызовов (api → repository, service → service другого домена) избегать.
-- Зависимости внедрять через `Depends`, не импортировать слои напрямую в бизнес-логике.
-
-## FastAPI / HTTP
-
-- Роутеры — `APIRouter` с тегом и явными `response_model` на каждом эндпоинте.
-  Все роутеры модулей монтируются под `/api/v1` в `main.py`.
-- Валидация входа/выхода — только через Pydantic-схемы из `schemas/`, не dict «на глаз».
-- `async def` для handler'ов; БД-доступ — через async SQLAlchemy (`AsyncSession`,
-  драйверы aiosqlite/asyncpg); sync-вызовы — только через `run_in_threadpool`.
-- Единый формат ошибок: доменные исключения в `core/exceptions.py`,
-  конвертация в HTTP — через exception handler'ы в `main.py`.
-
-## База данных
-
-- ORM — **SQLAlchemy 2.0, с самого начала**: модели в `modules/<name>/models/`,
-  запросы — только в repositories. Raw SQL не пишем.
-- Код должен быть переносим между SQLite и Postgres: generic-типы SQLAlchemy,
-  без диалект-специфичных типов/функций и SQL-синтаксиса.
-- Миграции — **Alembic**.
-- Параметры подключения — только из env (`core/config.py`), без hardcode путей к файлу БД.
-
-TODO: политика транзакций (где открывать/коммитить).
-
-## Комментарии и документация кода
-
-- Проектом руководит системный аналитик / инженер-проектировщик, который читает код,
-  чтобы понимать поведение системы. Поэтому docstring к **каждому** методу/функции —
-  на русском: что делает, параметры, возвращаемое значение, побочные эффекты.
-- Сложные участки бизнес-логики (services) пояснять комментариями на русском.
-- Названия сущностей в комментариях сверять с терминологией из `instructions/` — код и спеки
-  должны говорить одними словами.
-
-## Прочее
-
-- Имена: файлы/функции/переменные — snake_case, классы — PascalCase, на английском.
-- Type hints обязательны на публичных функциях.
-- Конфиг — через `pydantic-settings` (env), без чтения `os.environ` в бизнес-коде.
-
-TODO: тесты (pytest + httpx `TestClient`), линтер/форматтер (ruff) — зафиксировать
-команды после появления `pyproject.toml`.
-
-# AGENTS.md — Архитектурный регламент bank-edo-backend
+# Архитектурный регламент ex-service
 
 Этот файл — единственный источник правды по архитектуре. Любое изменение
 структуры, импортов или бизнес-логики должно соответствовать правилам ниже.
@@ -182,7 +118,7 @@ api (router) → modules/* (use_cases, public_api) → core / infrastructure →
 
 ## 11. discover_modules() и discover_routers()
 
-- main.py сканирует src/modules/* и импортирует models.py, public_api.py,
+- main.py сканирует src/app/modules/* и импортирует models.py, public_api.py,
   event_handlers.py (если есть) — регистрация контрактов и подписчиков
 - router.py модуля подхватывается автоматически, если лежит в
   modules/<name>/router.py
@@ -207,7 +143,7 @@ api (router) → modules/* (use_cases, public_api) → core / infrastructure →
 
 ## 14. Что делать при добавлении нового модуля
 
-1. Создать src/modules/<name>/ с обязательными файлами: router.py,
+1. Создать src/app/modules/<name>/ с обязательными файлами: router.py,
    schemas.py, models.py, repository.py, public_api.py, README.md
 2. public_api.py: определить Protocol, реализовать, зарегистрировать
    в module_registry

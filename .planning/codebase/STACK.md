@@ -63,10 +63,10 @@ last_mapped_at: 2026-12-09
 ## Configuration
 
 **Environment:**
-- Переменные — через `pydantic-settings`, целевой файл `src/app/core/config.py` (по `instructions/coding-conventions.md`)
+- Переменные — через `pydantic-settings`, целевой файл `src/app/core/config.py` (по `instructions/architecture.md`)
 - Пример: `src/.env.example` (копируется в `src/.env`, который gitignore-ится по `.gitignore`)
 - Ключевые переменные: `EX_DB_URL`, `VALKEY_URL`, `KC_ISSUER`, `KC_CLIENT_ID`, `KC_CLIENT_SECRET` (значения по умолчанию совпадают с `docker-compose.yml`)
-- Код должен быть переносим между SQLite и Postgres (generic-типы SQLAlchemy, `instructions/coding-conventions.md`)
+- Код должен быть переносим между SQLite и Postgres (generic-типы SQLAlchemy, `instructions/architecture.md`)
 
 **Build:**
 - `src/pyproject.toml` — метаданные проекта, зависимости, ruff/pytest-конфиг, hatchling-build

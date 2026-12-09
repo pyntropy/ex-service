@@ -7,7 +7,7 @@ last_mapped_at: 2026-12-09
 **Analysis Date:** 2026-12-09
 
 > Источник истины по конвенциям: `AGENTS.md` (корневой архитектурный регламент) и
-> `instructions/coding-conventions.md`. Ниже — конвенции, зафиксированные в спеках,
+> `instructions/architecture.md`. Ниже — конвенции, зафиксированные в спеках,
 > и то, что реально реализовано в коде (`src/app/main.py`, `src/tests/test_health.py`).
 > Код пока минимальный (greenfield) — новые файлы пиши строго по этим правилам.
 
@@ -17,7 +17,7 @@ last_mapped_at: 2026-12-09
 - Файлы и директории — snake_case, на английском: `main.py`, `test_health.py`, `uow.py`.
 - Use Case файлы — `<verb>_<noun>.py`: `modules/identity/use_cases/verify_authority.py`
   (по регламенту `AGENTS.md` §3: один файл = одно действие).
-- Doc-файлы в `instructions/` — kebab-case, на английском (`coding-conventions.md`).
+- Doc-файлы в `instructions/` — kebab-case, на английском (`architecture.md`).
 
 **Functions:**
 - snake_case; type hints обязательны на публичных функциях
@@ -96,7 +96,7 @@ last_mapped_at: 2026-12-09
 ## Comments
 
 **Язык:** docstring'и и комментарии в коде — на русском
-(`instructions/coding-conventions.md` §«Комментарии»).
+(`instructions/architecture.md` §«Комментарии»).
 
 **When to Comment:**
 - Docstring к **каждому** методу/функции: что делает, параметры, возвращаемое
@@ -141,7 +141,7 @@ last_mapped_at: 2026-12-09
 **Barrel Files:** не используются (Python); «точка пересечения» модулей —
 `shared/events.py` и `shared/dto.py`.
 
-## Прочее (из `instructions/coding-conventions.md`)
+## Прочее (из `instructions/architecture.md`)
 
 - `async def` для FastAPI handler'ов; БД-доступ через async SQLAlchemy
   (`AsyncSession`, asyncpg); sync-вызовы — только через `run_in_threadpool`.

@@ -7,7 +7,7 @@ last_mapped_at: 2026-12-09
 **Analysis Date:** 2026-12-09
 
 > Код пока greenfield: есть один дымовой тест `src/tests/test_health.py`.
-> Структура и правила — по `AGENTS.md` §13 и `instructions/coding-conventions.md`
+> Структура и правила — по `AGENTS.md` §13 и `instructions/architecture.md`
 > (зафиксированы целевые паттерны, применяй их к новому коду).
 
 ## Test Framework
