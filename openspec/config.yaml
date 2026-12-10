@@ -1,0 +1,20 @@
+schema: spec-driven
+
+context: |
+  Проект: ex-service — backend сервиса Ex-bank (Python + FastAPI, SQLAlchemy 2.0, Postgres).
+  Все артефакты OpenSpec (proposal, design, specs, tasks) писать на русском языке.
+  Направления переменных, функций, файлов и спец-термины (API, ORM, FastAPI и т.п.) — на английском.
+  Архитектура — слоистая: router → use_cases → public_api, UoW + event_bus, Result-паттерн.
+  Единственный источник правды по архитектуре — .planning/architecture.md; артефакты должны
+  соблюдать его правила (границы модулей, слои, события, тесты).
+  Код никогда не живёт в корневой директории: всё в src/app/ (пакет app) и src/tests/.
+  Фронтенд — отдельный проект, здесь его не трогаем.
+
+rules:
+  proposal:
+    - Указывать out-of-scope явно.
+    - Кратко: до 500 слов.
+  tasks:
+    - Дробить на задачи максимум на ~2 часа каждая.
+  specs:
+    - Формат сценариев Given/When/Then.
