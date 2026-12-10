@@ -1,6 +1,6 @@
 # Архитектура и структура ex-service
 
-**Обновлено:** 2026-12-09
+**Обновлено:** 2026-12-10
 
 Этот документ объединяет архитектурный регламент (правила слоёв, UoW, Result, границы модулей) и целевую структуру проекта. Единственный источник правды по архитектуре и организации кода.
 
@@ -37,11 +37,21 @@
     │   │   ├── storage/            # S3/MinIO, local
     │   │   ├── brokers/            # Kafka, memory
     │   │   ├── crypto/             # КриптоПро, mock
+    │   │   ├── keycloak/           # Keycloak IdP (боевой + mock) — authz
     │   │   └── abs_bank/           # АБС (боевой + mock)
     │   ├── shared/                 # Единственная точка пересечения модулей
     │   │   ├── events.py           # Контракты событий
     │   │   └── dto.py              # Контракты синхронных вызовов
     │   └── modules/                # Изолированные bounded contexts
+    │       ├── authz/              # Аутентификация: логин/пароль → токены Keycloak
+    │       │   ├── router.py
+    │       │   ├── schemas.py
+    │       │   ├── errors.py
+    │       │   ├── ports.py        # KeycloakPort
+    │       │   ├── public_api.py   # + AuthzPublicApiProtocol
+    │       │   ├── use_cases/      # 1 файл = 1 действие
+    │       │   │   └── login.py
+    │       │   └── README.md       # без models/repository: учётки в Keycloak (D-6)
     │       ├── identity/
     │       │   ├── router.py
     │       │   ├── schemas.py

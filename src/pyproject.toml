@@ -13,12 +13,12 @@ dependencies = [
     "uvicorn[standard]>=0.34",
     "structlog>=26.1.0",
     "prometheus-client>=0.26.0",
+    "httpx>=0.28",
 ]
 
 [dependency-groups]
 dev = [
     "pytest>=8.3",
-    "httpx>=0.28",
     "ruff>=0.9",
     "ty>=0.1.0",
 ]

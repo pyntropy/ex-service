@@ -1,0 +1,18 @@
+$kind: collection
+id: 7f3a9c2e-5b41-4d8a-9e62-1c2f5a7b9d04
+name: ex-service — authz /login
+description: |-
+  Вход по логину/паролю: POST /api/v1/authz/login (модуль authz, change add-authz-keycloak-login).
+
+  Установите переменную коллекции BASE_URL (дефолт http://localhost:8000 — uvicorn).
+  Тело по умолчанию — учётки mock-провайдера (AUTH_PROVIDER=mock);
+  для боевого Keycloak подставьте реальную учётку.realm.
+
+  Ожидаемые ответы:
+  - 200 — токены выданы (access_token, token_type, expires_in, refresh_token)
+  - 401 — invalid_credentials: неверный логин или пароль
+  - 422 — ошибка валидации: пустые/отсутствующие login или password (формат FastAPI: {"detail": [...]})
+  - 503 — provider_unavailable: IdP недоступен
+  - 500 — internal_error: непредвиденная ошибка (без деталей)
+variables:
+  BASE_URL: http://localhost:8000

@@ -1,0 +1,28 @@
+$kind: http-example
+request:
+  url: "{{BASE_URL}}/api/v1/authz/login"
+  method: POST
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "login": "testuser",
+        "password": "testpassword"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: text
+    content: |-
+      {
+        "access_token": "<JWT от Keycloak>",
+        "token_type": "Bearer",
+        "expires_in": 300,
+        "refresh_token": "<refresh token>"
+      }
+order: 1000
