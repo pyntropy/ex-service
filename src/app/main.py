@@ -1,36 +1,130 @@
 """Точка входа FastAPI-сервиса Ex-bank.
 
-Сборка приложения: создание `FastAPI`, подключение маршрутов модулей
-(впоследствии — через `discover_modules()`), глобальные exception handlers.
-Логирование: configure_logging в lifespan + RequestIdMiddleware (LOG-01/02/03).
-Локальный запуск: `uv run uvicorn app.main:app` (из каталога `src/`).
+Сборка приложения: discover_modules()/discover_routers() (правило 11), wiring
+контрактов модулей в composition root (D-4), глобальные exception handlers
+(правило 5). Логирование: configure_logging в lifespan + RequestIdMiddleware
+(LOG-01/02/03). Локальный запуск: `uv run uvicorn app.main:app` (из каталога src/).
 """
 
+import importlib
+import importlib.util
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
+import app.modules as modules_package
 import structlog
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.logger import RequestIdMiddleware, configure_logging
-from fastapi import FastAPI, Request
+from app.core.registry import module_registry
+from app.infrastructure.keycloak.keycloak_adapter import KeycloakAdapter
+from app.infrastructure.keycloak.mock_adapter import MockKeycloakAdapter
+from app.modules.authz.ports import KeycloakPort
+from app.modules.authz.public_api import AuthzPublicApiProtocol, create_authz_public_api
+from fastapi import FastAPI, Request, status
+from fastapi.responses import JSONResponse
 
 logger = structlog.get_logger()
+
+MODULES_PACKAGE = "app.modules"
+# Файлы модуля, импортируемые при обнаружении, если присутствуют (правило 11).
+OPTIONAL_MODULE_FILES = ("public_api", "event_handlers")
+
+
+def discover_modules() -> list[str]:
+    """Сканирует app/modules/*: импортирует public_api.py/event_handlers.py модулей.
+
+    Добавление модуля не требует правки main.py (правило 11). Контракты с
+    зависимостями регистрируются отдельно в wire_contracts() (D-4): модуль не
+    может импортировать infrastructure с адаптерами. app.modules — namespace-
+    пакет, поэтому каталоги перебираются вручную (pkgutil его пути не перечисляет).
+
+    Returns:
+        list[str]: имена модулей-каталогов (для discover_routers).
+    """
+    names: list[str] = []
+    seen: set[str] = set()
+    for root in modules_package.__path__:
+        root_path = Path(root)
+        if not root_path.is_dir():
+            continue
+        for entry in sorted(root_path.iterdir()):
+            name = entry.name
+            if not entry.is_dir() or name.startswith((".", "_")) or name in seen:
+                # Не каталог, служебный каталог (__pycache__ и т.п.) или уже обработан.
+                continue
+            seen.add(name)
+            for suffix in OPTIONAL_MODULE_FILES:
+                module_name = f"{MODULES_PACKAGE}.{name}.{suffix}"
+                try:
+                    if importlib.util.find_spec(module_name) is not None:
+                        importlib.import_module(module_name)
+                except ModuleNotFoundError:
+                    # У модуля нет опционального файла — пропускаем (правило 11).
+                    continue
+            names.append(name)
+    return names
+
+
+def discover_routers(app: FastAPI, module_names: list[str]) -> None:
+    """Подключает router.py каждого модуля (правило 11).
+
+    Args:
+        app: FastAPI-приложение.
+        module_names: имена модулей из discover_modules().
+    """
+    for name in module_names:
+        module = importlib.import_module(f"{MODULES_PACKAGE}.{name}.router")
+        app.include_router(module.router)
+
+
+def wire_contracts(settings: Settings) -> KeycloakAdapter | None:
+    """Composition root: адаптеры по AUTH_PROVIDER и регистрация контрактов (D-4).
+
+    Развилка по типу адаптера выполняется только здесь (правило 7).
+
+    Args:
+        settings: настройки приложения (auth_provider, KC_*).
+
+    Returns:
+        KeycloakAdapter | None: боевой адаптер (подлежит закрытию при
+        остановке) либо None, если создан mock без ресурсов.
+    """
+    http_closer: KeycloakAdapter | None = None
+    keycloak: KeycloakPort
+    if settings.auth_provider == "keycloak":
+        http_closer = KeycloakAdapter(settings)
+        keycloak = http_closer
+    else:
+        keycloak = MockKeycloakAdapter()
+    module_registry.register_contract(AuthzPublicApiProtocol, create_authz_public_api(keycloak))
+    logger.info("contracts_wired", auth_provider=settings.auth_provider)
+    return http_closer
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Жизненный цикл приложения: конфиг (fail-fast) и настройка логирования.
+    """Жизненный цикл: конфиг (fail-fast), логирование, discovery и wiring модулей.
 
     Аргументы:
         app: экземпляр FastAPI.
 
     Yields:
-        AsyncIterator[None]: управление после инициализации.
+        AsyncIterator[None]: управление после инициализации; при остановке
+        закрывает ресурсы адаптеров.
     """
     settings = get_settings()
     configure_logging(settings)
     logger.info("app_startup", env=settings.app_env, log_format=settings.log_format)
-    yield
+
+    discover_routers(app, discover_modules())
+    http_closer = wire_contracts(settings)
+    try:
+        yield
+    finally:
+        if http_closer is not None:
+            await http_closer.aclose()
+
     logger.info("app_shutdown")
 
 
@@ -56,3 +150,24 @@ async def health(request: Request) -> dict[str, str]:
     """
     logger.info("health_check", path=str(request.url.path))
     return {"status": "ok"}
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Непредвиденные ошибки → 500 без утечки внутренностей (правило 5).
+
+    Детали уходят в серверный лог (с request_id); клиент получает только код
+    и общий message.
+
+    Аргументы:
+        request: входящий запрос.
+        exc: непредвиденное исключение.
+
+    Возвращает:
+        JSONResponse: 500 {"error": {"code", "message"}}.
+    """
+    logger.error("unhandled_exception", path=request.url.path, exc_info=exc)
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={"error": {"code": "internal_error", "message": "Внутренняя ошибка сервиса"}},
+    )

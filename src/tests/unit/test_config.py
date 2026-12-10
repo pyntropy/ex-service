@@ -63,3 +63,29 @@ def test_get_settings_cached() -> None:
     first = get_settings()
     second = get_settings()
     assert first is second
+
+
+def test_authz_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Дефолты authz-настроек совпадают с docker-compose (D-8)."""
+    settings = Settings(_env_file=None)
+    assert settings.auth_provider == "keycloak"
+    assert settings.kc_url == "http://localhost:18080"
+    assert settings.kc_realm == "ex-bank"
+    assert settings.kc_client_id == "ex-service"
+    assert settings.kc_client_secret is None
+
+
+def test_authz_env_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    """AUTH_PROVIDER/KC_* переопределяют дефолты (выбор адаптера через env)."""
+    monkeypatch.setenv("AUTH_PROVIDER", "mock")
+    monkeypatch.setenv("KC_URL", "http://kc.internal:8080")
+    monkeypatch.setenv("KC_REALM", "test-realm")
+    monkeypatch.setenv("KC_CLIENT_ID", "test-client")
+    monkeypatch.setenv("KC_CLIENT_SECRET", "s3cret")
+    settings = Settings(_env_file=None)
+    assert settings.auth_provider == "mock"
+    assert settings.kc_url == "http://kc.internal:8080"
+    assert settings.kc_realm == "test-realm"
+    assert settings.kc_client_id == "test-client"
+    assert settings.kc_client_secret is not None
+    assert settings.kc_client_secret.get_secret_value() == "s3cret"

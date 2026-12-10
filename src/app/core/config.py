@@ -34,6 +34,14 @@ class Settings(BaseSettings):
     app_env: Literal["dev", "prod"] = "dev"
     log_format: Literal["json", "console"] = "json"
 
+    # Аутентификация (модуль authz): выбор провайдера учёток и Keycloak (D-8).
+    # Дефолты совпадают с docker-compose.yml (Keycloak на хост-порту 18080).
+    auth_provider: Literal["keycloak", "mock"] = "keycloak"
+    kc_url: str = "http://localhost:18080"
+    kc_realm: str = "ex-bank"
+    kc_client_id: str = "ex-service"
+    kc_client_secret: SecretStr | None = None
+
 
 @functools.lru_cache
 def get_settings() -> Settings:
