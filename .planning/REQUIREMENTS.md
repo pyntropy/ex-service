@@ -23,6 +23,13 @@
 - [ ] **DB-01**: При старте сервиса устанавливается соединение с Postgres (SQLAlchemy 2.0 async, asyncpg); health-эндпоинт отражает состояние БД
 - [ ] **DB-02**: Alembic инициализирован; первая миграция (baseline) создаёт пустую схему приложения и применяется автоматически при деплое
 
+### Observability (Фаза 2)
+
+- [ ] **OBS-01**: Локальный стек Observability поднимается одной командой `docker compose up -d`: Loki (логи) + Alloy (сборщик логов) + Prometheus (метрики) + Grafana (UI, порты 3100/9090/3000)
+- [ ] **OBS-02**: Логи ex-service (structlog JSON из stdout контейнера/процесса) собираются Alloy'ем и поступают в Loki; в Grafana → Explore видны по лейблам `service=ex-service`, `level`, `request_id`; задержка ≤ 30 сек
+- [ ] **OBS-03**: Поиск и фильтрация логов в Grafana по LogQL (`{service="ex-service"} |= "error"`, по request-id) работает
+- [ ] **OBS-04**: Prometheus скрейпит `/metrics` ex-service; в Grafana есть дашборд с базовыми метриками (RPS, latency, ошибки)
+
 ## v2 Requirements
 
 Не определены — добавляются по мере продвижения по микрофазам (см. PROJECT.md → Active).
@@ -47,10 +54,14 @@
 | CFG-02 | Phase 1 | Pending |
 | DB-01 | Phase 1 | Pending |
 | DB-02 | Phase 1 | Pending |
+| OBS-01 | Phase 2 | Pending |
+| OBS-02 | Phase 2 | Pending |
+| OBS-03 | Phase 2 | Pending |
+| OBS-04 | Phase 2 | Pending |
 
 **Coverage:**
-- v1 requirements: 7 total
-- Mapped to phases: 7
+- v1 requirements: 11 total
+- Mapped to phases: 11
 - Unmapped: 0 ✓
 
 ---

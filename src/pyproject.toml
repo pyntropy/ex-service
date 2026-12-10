@@ -11,6 +11,8 @@ dependencies = [
     "pydantic>=2.9",
     "pydantic-settings>=2.6",
     "uvicorn[standard]>=0.34",
+    "structlog>=26.1.0",
+    "prometheus-client>=0.26.0",
 ]
 
 [dependency-groups]
