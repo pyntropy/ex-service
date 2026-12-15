@@ -39,7 +39,7 @@ def upgrade() -> None:
     user_status.create(op.get_bind(), checkfirst=True)
 
     # Таблица users.
-    # Порядок колонок: ID → данные → статус → даты (created_at, updated_at, deleted_at).
+    # Порядок колонок: id → даты (created_at, updated_at, deleted_at) → данные (keycloak_user_id, email, phone, full_name) → статус.
     op.create_table(
         "users",
         sa.Column(
@@ -47,6 +47,27 @@ def upgrade() -> None:
             postgresql.UUID(as_uuid=True),
             primary_key=True,
             comment="UUID v7 (генерируется в приложении, временная сортировка)",
+        ),
+        sa.Column(
+            "created_at",
+            sa.TIMESTAMP(timezone=True),
+            nullable=False,
+            server_default=sa.func.now(),
+            comment="Время создания записи",
+        ),
+        sa.Column(
+            "updated_at",
+            sa.TIMESTAMP(timezone=True),
+            nullable=False,
+            server_default=sa.func.now(),
+            onupdate=sa.func.now(),
+            comment="Время последнего обновления",
+        ),
+        sa.Column(
+            "deleted_at",
+            sa.TIMESTAMP(timezone=True),
+            nullable=True,
+            comment="Время удаления (NULL = активен, soft delete)",
         ),
         sa.Column(
             "keycloak_user_id",
@@ -80,27 +101,6 @@ def upgrade() -> None:
             nullable=False,
             server_default="pending_verification",
             comment="Статус пользователя",
-        ),
-        sa.Column(
-            "created_at",
-            sa.TIMESTAMP(timezone=True),
-            nullable=False,
-            server_default=sa.func.now(),
-            comment="Время создания записи",
-        ),
-        sa.Column(
-            "updated_at",
-            sa.TIMESTAMP(timezone=True),
-            nullable=False,
-            server_default=sa.func.now(),
-            onupdate=sa.func.now(),
-            comment="Время последнего обновления",
-        ),
-        sa.Column(
-            "deleted_at",
-            sa.TIMESTAMP(timezone=True),
-            nullable=True,
-            comment="Время удаления (NULL = активен, soft delete)",
         ),
     )
 

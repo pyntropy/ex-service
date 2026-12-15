@@ -28,6 +28,7 @@ class User(Base):
 
     Таблица: users (миграция 0002).
     PK: id (UUID v7, генерируется в приложении).
+    Порядок колонок: id → даты → данные → статус.
     """
 
     __tablename__ = "users"
@@ -36,6 +37,24 @@ class User(Base):
         UUID(as_uuid=True),
         primary_key=True,
         comment="UUID v7 (генерируется в приложении, временная сортировка)",
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        comment="Время создания записи",
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+        comment="Время последнего обновления",
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        TIMESTAMP(timezone=True),
+        nullable=True,
+        comment="Время удаления (NULL = активен, soft delete)",
     )
     keycloak_user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -64,24 +83,6 @@ class User(Base):
         nullable=False,
         default=UserStatus.PENDING_VERIFICATION,
         comment="Статус пользователя",
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True),
-        nullable=False,
-        server_default=func.now(),
-        comment="Время создания записи",
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True),
-        nullable=False,
-        server_default=func.now(),
-        onupdate=func.now(),
-        comment="Время последнего обновления",
-    )
-    deleted_at: Mapped[datetime | None] = mapped_column(
-        TIMESTAMP(timezone=True),
-        nullable=True,
-        comment="Время удаления (NULL = активен, soft delete)",
     )
 
     __table_args__ = (
