@@ -75,8 +75,12 @@ def discover_routers(app: FastAPI, module_names: list[str]) -> None:
         module_names: имена модулей из discover_modules().
     """
     for name in module_names:
-        module = importlib.import_module(f"{MODULES_PACKAGE}.{name}.router")
-        app.include_router(module.router)
+        try:
+            module = importlib.import_module(f"{MODULES_PACKAGE}.{name}.router")
+            app.include_router(module.router)
+        except ModuleNotFoundError:
+            # У модуля нет router.py — пропускаем (правило 11).
+            continue
 
 
 def wire_contracts(settings: Settings) -> KeycloakAdapter | None:

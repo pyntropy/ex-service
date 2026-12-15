@@ -14,6 +14,7 @@ dependencies = [
     "structlog>=26.1.0",
     "prometheus-client>=0.26.0",
     "httpx>=0.28",
+    "uuid6>=2025.0.1",
 ]
 
 [dependency-groups]
