@@ -39,6 +39,7 @@ def upgrade() -> None:
     user_status.create(op.get_bind(), checkfirst=True)
 
     # Таблица users.
+    # Порядок колонок: ID → данные → статус → даты (created_at, updated_at, deleted_at).
     op.create_table(
         "users",
         sa.Column(
@@ -94,6 +95,12 @@ def upgrade() -> None:
             server_default=sa.func.now(),
             onupdate=sa.func.now(),
             comment="Время последнего обновления",
+        ),
+        sa.Column(
+            "deleted_at",
+            sa.TIMESTAMP(timezone=True),
+            nullable=True,
+            comment="Время удаления (NULL = активен, soft delete)",
         ),
     )
 

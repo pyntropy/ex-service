@@ -78,6 +78,11 @@ class User(Base):
         onupdate=func.now(),
         comment="Время последнего обновления",
     )
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        TIMESTAMP(timezone=True),
+        nullable=True,
+        comment="Время удаления (NULL = активен, soft delete)",
+    )
 
     __table_args__ = (
         Index("ix_users_email", "email", unique=True),
