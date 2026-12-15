@@ -2,5 +2,11 @@
   "$schema": "https://opencode.ai/config.json",
   "instructions": ["AGENTS.md", ".planning/architecture.md"],
   "agent": {},
-  "skill": {}
+  "skill": {},
+  "lsp": {
+    "pyright": {
+      "command": ["/Users/az/Documents/pyntropy/projects/ex-bank/ex-service/src/.venv/bin/pyright-langserver", "--stdio"],
+      "extensions": [".py", ".pyi"]
+    }
+  }
 }

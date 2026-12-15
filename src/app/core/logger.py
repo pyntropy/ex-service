@@ -5,22 +5,19 @@ merge_contextvars → add_log_level → TimeStamper → mask_sensitive →
 format_exc_info → рендерер. Процессор маскирования стоит до рендерера,
 чтобы рендер видел только замаскированные значения (AGENTS.md §12).
 
-RequestIdMiddleware (pure-ASGI): заголовок X-Request-ID клиента или UUID →
-contextvar → каждый лог содержит request_id; заголовок возвращается в ответ.
+RequestIdMiddleware (request-id трассировка запрос→лог→ответ, D-02) вынесен
+в src/app/core/middleware/request_id.py — см. docs/middleware/request-id.md.
 """
 
 import logging
 import re
 import sys
-import time
-import uuid
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import MutableMapping, Sequence
 from pathlib import Path
 from typing import Any
 
 import structlog
 from app.core.config import Settings
-from starlette.types import ASGIApp, Receive, Scope, Send
 
 # --- Маскирование: статические списки полей (D-03, D-04) ---
 
@@ -308,73 +305,3 @@ def configure_logging(settings: Settings) -> None:
             logger_factory=_stdout_logger_factory(),
             cache_logger_on_first_use=True,
         )
-
-
-class RequestIdMiddleware:
-    """Pure-ASGI middleware: request-id трассировка запрос→лог→ответ (D-02).
-
-    На каждый запрос: clear_contextvars → заголовок X-Request-ID клиента
-    (обрезанный до 128 символов) или uuid4 → bind_contextvars(request_id=...);
-    заголовок X-Request-ID добавляется в HTTP-ответ; после ответа логируется
-    событие http_request с method/path/status.
-    """
-
-    MAX_HEADER_LENGTH = 128
-
-    def __init__(self, app: ASGIApp) -> None:
-        """Сохраняет downstream-приложение.
-
-        Аргументы:
-            app: ASGI-приложение, обрамляемое middleware.
-        """
-        self.app = app
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        """Обрабатывает запрос: request-id в contextvar и в заголовке ответа.
-
-        Аргументы:
-            scope: ASGI-scope запроса.
-            receive: ASGI-receive.
-            send: ASGI-send (обёрнут для перехвата http.response.start).
-        """
-        structlog.contextvars.clear_contextvars()
-        request_id = self._extract_request_id(scope)
-        structlog.contextvars.bind_contextvars(request_id=request_id)
-
-        status_code = 500
-
-        async def send_wrapper(message: Mapping[str, Any]) -> None:
-            nonlocal status_code
-            if message["type"] == "http.response.start":
-                status_code = message["status"]
-                headers = list(message.get("headers", []))
-                headers.append((b"x-request-id", request_id.encode()))
-                message["headers"] = headers
-            await send(message)
-
-        start = time.monotonic()
-        await self.app(scope, receive, send_wrapper)
-        duration_ms = round((time.monotonic() - start) * 1000, 2)
-
-        structlog.get_logger().info(
-            "http_request",
-            method=scope.get("method", ""),
-            path=scope.get("path", ""),
-            status=status_code,
-            duration_ms=duration_ms,
-        )
-
-    def _extract_request_id(self, scope: Scope) -> str:
-        """Извлекает request-id из заголовка клиента или генерирует UUID.
-
-        Аргументы:
-            scope: ASGI-scope запроса.
-
-        Возвращает:
-            str: значение заголовка X-Request-ID (до 128 символов) или uuid4().hex.
-        """
-        for key, value in scope.get("headers", []):
-            if key == b"x-request-id":
-                raw = value.decode("utf-8", errors="replace")
-                return raw[: self.MAX_HEADER_LENGTH]
-        return uuid.uuid4().hex

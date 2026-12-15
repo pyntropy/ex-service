@@ -15,7 +15,8 @@ from pathlib import Path
 import app.modules as modules_package
 import structlog
 from app.core.config import Settings, get_settings
-from app.core.logger import RequestIdMiddleware, configure_logging
+from app.core.logger import configure_logging
+from app.core.middleware import RequestIdMiddleware
 from app.core.registry import module_registry
 from app.infrastructure.keycloak.keycloak_adapter import KeycloakAdapter
 from app.infrastructure.keycloak.mock_adapter import MockKeycloakAdapter

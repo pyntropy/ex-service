@@ -29,6 +29,9 @@
     │   │   ├── event_bus.py        # Публикация событий после commit
     │   │   ├── ports.py            # Общие порты (FileStoragePort, etc.)
     │   │   ├── logger.py           # structlog + маскирование ПДн
+    │   │   ├── middleware/         # ASGI middleware (request-id, rate-limit и др.)
+    │   │   │   ├── request_id.py   # RequestIdMiddleware (request-id трассировка)
+    │   │   │   └── __init__.py     # Публичный API пакета (реэкспорт классов)
     │   │   ├── security.py         # JWT, Depends(get_current_user)
     │   │   ├── exceptions.py       # RFC 7807 для HTTP-слоя
     │   │   ├── result.py           # Result[T, DomainError] + хелперы
@@ -278,6 +281,19 @@ api (router) → modules/* (use_cases, public_api) → core / infrastructure →
 - logger.py маскирует ПДн (ФИО, паспорт, счета) — правило для всех логов
 - JWT-проверка — только в core/security.py; модули получают текущего
   пользователя через Depends
+
+## 12a. Middleware
+
+- Все ASGI-middleware живут в каталоге `src/app/core/middleware/`,
+  по одному классу на файл (`request_id.py`, `rate_limit.py` и т.п.)
+- pure-ASGI (не `BaseHTTPMiddleware`): класс с `__init__(app)` и
+  `async __call__(scope, receive, send)`
+- Регистрация — `app.add_middleware(...)` в `main.py` сразу после создания
+  `app`; порядок: последний добавленный — самый внешний
+- Публичный API пакета — `__init__.py` с реэкспортом классов:
+  `from app.core.middleware import RequestIdMiddleware`
+- Middleware не содержит бизнес-логики; ошибки возвращаются в Err-формате
+  API (RFC 7807), не `raise` (правило 5)
 
 ## 13. Тесты
 
