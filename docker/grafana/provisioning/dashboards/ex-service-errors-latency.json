@@ -1,0 +1,66 @@
+{
+  "uid": "ex-service-logs",
+  "title": "ex-service: Ошибки и latency",
+  "tags": ["ex-service", "logging"],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": {"from": "now-1h", "to": "now"},
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Ошибки (level=error) по времени",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+      "datasource": {"type": "loki", "uid": ""},
+      "targets": [
+        {
+          "expr": "sum(count_over_time({service=\"ex-service\", level=\"error\"} [1m]))",
+          "refId": "A",
+          "legendFormat": "ошибки/мин"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {"mode": "palette-classic"},
+          "custom": {"drawStyle": "bars", "fillOpacity": 40}
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Latency (duration_ms) по endpoint'ам",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+      "datasource": {"type": "loki", "uid": ""},
+      "targets": [
+        {
+          "expr": "sum by (path) (avg_over_time({service=\"ex-service\"} | json | unwrap duration_ms [5m]))",
+          "refId": "A",
+          "legendFormat": "{{path}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {"mode": "palette-classic"},
+          "unit": "ms"
+        }
+      }
+    },
+    {
+      "type": "logs",
+      "title": "Последние ошибки",
+      "gridPos": {"h": 10, "w": 24, "x": 0, "y": 8},
+      "datasource": {"type": "loki", "uid": ""},
+      "targets": [
+        {
+          "expr": "{service=\"ex-service\", level=\"error\"}",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending"
+      }
+    }
+  ]
+}

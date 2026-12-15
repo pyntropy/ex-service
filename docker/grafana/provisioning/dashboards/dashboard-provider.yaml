@@ -1,0 +1,16 @@
+# Provisioning дашбордов Grafana (design D-5).
+# Папка с JSON-дашбордами, загружается автоматически при старте.
+
+apiVersion: 1
+
+providers:
+  - name: 'ex-service'
+    orgId: 1
+    folder: ''
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/provisioning/dashboards
+      foldersFromFilesStructure: false
