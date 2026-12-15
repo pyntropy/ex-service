@@ -1,8 +1,9 @@
 # Отложено: привязка user_id/session_id в логировании
 
 **Дата:** 2026-12-15
-**Статус:** отложено (change `add-loki-grafana-logging`, задачи 2.1/2.2)
+**Статус:** закрыто (change `add-core-security`, 2026-12-15)
 **Причина:** в проекте ещё нет `src/app/core/security.py` — авторизованная зона не реализована. JWT-проверка (`get_current_user`) появится отдельным change'ом; привязка `user_id`/`session_id` к логам невозможна без неё.
+**Разрешено:** change `add-core-security` — реализован `core/security.py` с `get_current_user`, привязка `user_id`/`session_id` через `bind_contextvars`, unit-тесты.
 
 ---
 
@@ -39,12 +40,12 @@
 
 **Результат:** логи собираются централизованно, содержат `service`/`env`/`request_id`, видны в Grafana. `user_id` пока отсутствует — это нормально для этапа без авторизованной зоны.
 
-### Этап 2: авторизация (отдельный change, после этапа 1)
+### Этап 2: авторизация (отдельный change, после этапа 1) — ЗАКРЫТ
 
-Реализуется после закрытия этого change'а:
+Реализовано в change `add-core-security` (2026-12-15):
 - `core/security.py` с `get_current_user` (JWT-валидация),
 - привязка `user_id`/`session_id` через `bind_contextvars` (отложенные задачи 2.1/2.2),
-- delta-спека `observability/logging` (requirement про user_id) применяется к основной спеке,
+- delta-спека `observability/logging` (requirement про user_id) уже в main specs,
 - тесты: авторизованный запрос содержит `user_id`, неавторизованный — нет, контекст не протекает.
 
 **Результат:** в логах авторизованной зоны появляется `user_id` — ИБ может ответить на вопрос «кто совершил действие».
@@ -53,14 +54,14 @@
 
 События `router_request_*`, `use_case_*`, `repo_query*`, `event_handler_*` (раздел 1.6 `docs/infrastructure/logging.md`) внедряются по мере реализации модулей. Каждый use_case и router обязан логировать вход/выход — правило ревью.
 
-## Что ещё нужно (чек-лист для следующего change'а)
+## Что ещё нужно (чек-лист для следующего change'а) — ВЫПОЛНЕНО
 
-- [ ] `src/app/core/security.py`: `get_current_user` (JWT-валидация, извлечение `sub`/`sid`).
-- [ ] `bind_contextvars(user_id, session_id)` после валидации JWT.
-- [ ] Unit-тесты: авторизованный/неавторизованный контекст, протечка между запросами.
-- [ ] Проверка сессии через `auth_sessions` (если таблица реализована).
-- [ ] Delta-спека `observability/logging` (requirement «user_id и session_id в авторизованной зоне») — применить к основной спеке при архивации.
-- [ ] Обновить `docs/infrastructure/logging.md` §2.3 — отметить, что `user_id` реализован.
+- [x] `src/app/core/security.py`: `get_current_user` (JWT-валидация, извлечение `sub`/`sid`).
+- [x] `bind_contextvars(user_id, session_id)` после валидации JWT.
+- [x] Unit-тесты: авторизованный/неавторизованный контекст, протечка между запросами.
+- [ ] Проверка сессии через `auth_sessions` (если таблица реализована) — отложено до группы 1 плана (`docs/implementation-plan.md`).
+- [x] Delta-спека `observability/logging` (requirement «user_id и session_id в авторизованной зоне») — в main specs.
+- [x] Обновить `docs/infrastructure/logging.md` §2.3 — отметить, что `user_id` реализован.
 
 ## Ссылки
 
