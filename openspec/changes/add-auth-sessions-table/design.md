@@ -38,7 +38,15 @@
 
 **Альтернативы:** отдельный модуль `sessions/` (лишняя сущность, нарушает связность).
 
-### D-2: Статусы — enum `auth_session_status`
+### D-2: Порядок колонок — id → даты → данные → статус
+
+**Решение:** колонки в порядке: `id` → `created_at`, `updated_at`, `ended_at` → `user_id`, `keycloak_sid`, `device_info` → `status` → `last_activity_at`, `expires_at`.
+
+**Почему:** даты сразу после id — удобно при просмотре схемы (создано/обновлено/удалено). Данные и статус после — основная информация.
+
+**Альтернативы:** id → данные → статус → даты (даты в конце — менее удобно).
+
+### D-3: Статусы — enum `auth_session_status`
 
 **Решение:** создать enum-тип `auth_session_status` (`active`, `expired`, `revoked`).
 
@@ -46,7 +54,7 @@
 
 **Альтернативы:** text с CHECK constraint (хрупко).
 
-### D-3: device_info — jsonb
+### D-4: device_info — jsonb
 
 **Решение:** поле `device_info` типа jsonb (user_agent, ip_address, os, browser, device_type).
 
@@ -54,7 +62,7 @@
 
 **Альтернативы:** отдельные колонки (жёстко, нужно менять схему при добавлении полей).
 
-### D-4: expires_at — 24 часа от created_at
+### D-5: expires_at — 24 часа от created_at
 
 **Решение:** `expires_at` вычисляется как `created_at + INTERVAL '24 hours'` (абсолютный лимит жизни сессии).
 
@@ -62,7 +70,7 @@
 
 **Альтернативы:** вычисление в приложении (дублирование логики).
 
-### D-5: Репозиторий — close_session вместо update_status
+### D-6: Репозиторий — close_session вместо update_status
 
 **Решение:** метод `close_session(session_id, status)` обновляет `status` и `ended_at` одновременно.
 

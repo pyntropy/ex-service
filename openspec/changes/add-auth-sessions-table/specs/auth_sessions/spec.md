@@ -8,9 +8,9 @@
 
 ### Requirement: таблица auth_sessions содержит сессию пользователя
 
-Таблица `auth_sessions` SHALL содержать: `id` (UUID v7, PK), `user_id` (UUID, FK → `users.id`, NOT NULL), `keycloak_sid` (UUID, UNIQUE, NOT NULL), `status` (enum: `active`, `expired`, `revoked`), `device_info` (jsonb: user_agent, ip_address, os, browser, device_type), таймстемпы: `created_at`, `last_activity_at`, `expires_at`, `ended_at` (NULL = активна).
+Таблица `auth_sessions` SHALL содержать: `id` (UUID v7, PK), таймстемпы (`created_at`, `updated_at`, `ended_at`), `user_id` (UUID, FK → `users.id`, NOT NULL), `keycloak_sid` (UUID, UNIQUE, NOT NULL), `device_info` (jsonb: user_agent, ip_address, os, browser, device_type), `status` (enum: `active`, `expired`, `revoked`), `last_activity_at` (TIMESTAMPTZ), `expires_at` (TIMESTAMPTZ).
 
-**Порядок колонок:** ID → данные (user_id, keycloak_sid, device_info) → статус → даты (created_at, last_activity_at, expires_at, ended_at).
+**Порядок колонок:** id → даты (created_at, updated_at, ended_at) → данные (user_id, keycloak_sid, device_info) → статус → таймстемпы активности (last_activity_at, expires_at).
 
 #### Scenario: Создание сессии
 

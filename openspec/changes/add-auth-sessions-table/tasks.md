@@ -2,7 +2,7 @@
 
 ## 1. Миграция
 
-- [ ] 1.1 Создать `src/alembic/versions/0003_auth_sessions.py`: enum `auth_session_status` (`active`, `expired`, `revoked`), таблица `auth_sessions` (id UUID v7 PK, user_id UUID FK → users.id NOT NULL, keycloak_sid UUID UNIQUE NOT NULL, device_info jsonb NOT NULL, status auth_session_status NOT NULL DEFAULT 'active', created_at/last_activity_at/expires_at TIMESTAMPTZ NOT NULL, ended_at TIMESTAMPTZ NULL). **Порядок колонок:** ID → данные (user_id, keycloak_sid, device_info) → статус → даты. Индексы: `(user_id, status)`, `(status, expires_at)`, UNIQUE `keycloak_sid`. Проверка: `alembic upgrade head` проходит.
+- [ ] 1.1 Создать `src/alembic/versions/0003_auth_sessions.py`: enum `auth_session_status` (`active`, `expired`, `revoked`), таблица `auth_sessions` (id UUID v7 PK, created_at/updated_at/ended_at TIMESTAMPTZ, user_id UUID FK → users.id NOT NULL, keycloak_sid UUID UNIQUE NOT NULL, device_info jsonb NOT NULL, status auth_session_status NOT NULL DEFAULT 'active', last_activity_at/expires_at TIMESTAMPTZ NOT NULL). **Порядок колонок:** id → даты (created_at, updated_at, ended_at) → данные (user_id, keycloak_sid, device_info) → статус → таймстемпы активности (last_activity_at, expires_at). Индексы: `(user_id, status)`, `(status, expires_at)`, UNIQUE `keycloak_sid`. Проверка: `alembic upgrade head` проходит.
 
 ## 2. Модель
 
