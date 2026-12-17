@@ -61,11 +61,16 @@ def email_spy(monkeypatch: pytest.MonkeyPatch):
 
 
 def test_registration_email_success(client: TestClient) -> None:
-    """Успех: POST с валидным email → 201 + step='email_otp_sent'."""
+    """Успех: POST с валидным email → 201 + step + pre_auth_id + Set-Cookie."""
     response = client.post("/api/v1/registration/email", json={"email": "user@company.ru"})
 
     assert response.status_code == 201
-    assert response.json() == {"step": "email_otp_sent"}
+    body = response.json()
+    assert body["step"] == "email_otp_sent"
+    assert body["pre_auth_id"] is not None
+    # Cookie reg_pre_auth установлена (Path=/api/v1/registration).
+    assert "reg_pre_auth" in response.cookies
+    assert response.cookies["reg_pre_auth"] == body["pre_auth_id"]
 
 
 def test_registration_email_sends_otp(client: TestClient, email_spy: list[tuple[str, str]]) -> None:

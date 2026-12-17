@@ -82,8 +82,9 @@ class SendEmailOtpUseCase:
 
         if user_id is not None:
             # Email занят: не отправляем OTP, но возвращаем тот же ответ (user enumeration).
+            # pre_auth-сессия не создаётся — cookie не ставится (pre_auth_id=None).
             logger.info("registration_email_taken", email_hash="TODO:hmac")
-            return Ok(RegistrationEmailResponse(step="email_otp_sent"))
+            return Ok(RegistrationEmailResponse(step="email_otp_sent", pre_auth_id=None))
 
         # 3. Создание pre_auth-сессии (Valkey).
         session_result = await self._pre_auth.create_session(
@@ -125,4 +126,9 @@ class SendEmailOtpUseCase:
             pre_auth_id=session.pre_auth_id,
             email=input.email,
         )
-        return Ok(RegistrationEmailResponse(step="email_otp_sent"))
+        return Ok(
+            RegistrationEmailResponse(
+                step="email_otp_sent",
+                pre_auth_id=session.pre_auth_id,
+            )
+        )

@@ -20,6 +20,13 @@ class RegistrationEmailResponse(BaseModel):
         default="email_otp_sent",
         description="Текущий шаг регистрации",
     )
+    pre_auth_id: str | None = Field(
+        default=None,
+        description=(
+            "Идентификатор pre_auth-сессии (UUID v7). None при занятом email "
+            "(сессия не создаётся, user enumeration закрыт)."
+        ),
+    )
 
 
 class OtpCodeRequest(BaseModel):

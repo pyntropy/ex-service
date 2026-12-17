@@ -237,7 +237,7 @@ Keycloak или Valkey недоступен. Публичные ручки в fa
 | -- | ----- | ----- | ---------- | ------ |
 | 1  | TTL pre_auth | 10 мин sliding | 10 мин sliding (`SESSION_TTL_SECONDS = 600`, `app/infrastructure/pre_auth/valkey_adapter.py`) | согласовано (change fix-pre-auth-ttl-10min) |
 | 2  | ФИО в БД | три колонки `last_name`/`first_name`/`middle_name` | три колонки `last_name`/`first_name`/`middle_name` (миграция 0006) | согласовано (change fix-users-full-name-columns) |
-| 3  | Cookie `reg_pre_auth` на шаге email | устанавливается | не устанавливается (Use Case `send_email_otp` не возвращает `pre_auth_id` в DTO) | known limitation |
+| 3  | Cookie `reg_pre_auth` на шаге email | устанавливается | устанавливается (DTO `pre_auth_id` + Set-Cookie в роутере) | согласовано (change fix-registration-email-cookie) |
 | 4  | `keycloak_sid` в auth_sessions | берётся из Keycloak | генерируется приложением (UUID v7); сессия Keycloak (sid из JWT) не привязана | known limitation |
 | 5  | Rate-limit identifier | email/phone | открытый идентификатор (HMAC_EMAIL/HMAC_PHONE не реализованы) | known limitation |
 | 6  | Keycloak attributes | `middle_name`, `phone`, `phone_verified` в attributes; `emailVerified=true` | mock-адаптер не сохраняет attributes; боевой адаптер — отдельный change | known limitation |

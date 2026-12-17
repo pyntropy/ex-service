@@ -125,6 +125,7 @@ def test_send_email_otp_success() -> None:
     assert result.is_ok
     assert isinstance(result.value, RegistrationEmailResponse)
     assert result.value.step == "email_otp_sent"
+    assert result.value.pre_auth_id == "test-uuid"  # pre_auth_id возвращается в DTO
     assert len(rate_limit.calls) == 2  # email + ip
     assert keycloak_admin.calls == ["user@company.ru"]
     assert len(pre_auth.calls) == 1
@@ -149,6 +150,8 @@ def test_send_email_otp_email_taken() -> None:
 
     assert result.is_ok
     assert result.value.step == "email_otp_sent"
+    # pre_auth_id=None — сессия не создаётся, cookie не ставится.
+    assert result.value.pre_auth_id is None
     # OTP не отправлен (email занят).
     assert len(otp.calls) == 0
     # Pre_auth не создан (email занят).

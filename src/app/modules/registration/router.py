@@ -76,9 +76,18 @@ async def send_email_otp(
     if result.is_err:
         return _map_registration_error(result.error)
 
-    # Успех: устанавливаем cookie reg_pre_auth.
-    # TODO: pre_auth_id должен возвращаться из Use Case — сейчас его нет в ответе.
-    # Пока cookie не устанавливаем (требует доработки Use Case).
+    # Успех: устанавливаем cookie reg_pre_auth (если сессия создана).
+    # При занятом email pre_auth_id=None — cookie не ставится (user enumeration).
+    if result.value.pre_auth_id is not None:
+        response.set_cookie(
+            key="reg_pre_auth",
+            value=result.value.pre_auth_id,
+            httponly=True,
+            secure=True,
+            samesite="strict",
+            path="/api/v1/registration",
+        )
+
     return result.value
 
 
