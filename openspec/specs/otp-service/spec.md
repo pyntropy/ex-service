@@ -26,6 +26,7 @@ OTP-сервис: генерация, хранение (argon2id-хеш в Valke
 - **WHEN** вызван send_otp с каналом email
 - **THEN** код генерируется и сохраняется под ключом `otp:{pre_auth_id}:email`
 - **AND** ключ `otp:{pre_auth_id}:phone` не затрагивается (независимые каналы)
+- **AND** код отправляется через EmailPort (mock/smtp)
 
 ### Requirement: Проверка OTP-кода
 
@@ -95,3 +96,28 @@ OTP-сервис: генерация, хранение (argon2id-хеш в Valke
 - **WHEN** нужен OTP для верификации
 - **THEN** вызывается OtpPublicApiProtocol.send_otp/verify_otp/resend_otp
 - **AND** ошибки маппятся в HTTP-статусы роутером потребителя
+
+### Requirement: Email-порт (отправка email-OTP)
+
+Система MUST отправлять OTP-код на email через EmailPort с выбором провайдера через env `EMAIL_PROVIDER` (mock/smtp). Боевой SMTP-адаптер — через `aiosmtplib`; mock-адаптер логирует код в Loki без реальной отправки.
+
+#### Scenario: Mock-адаптер отправляет код
+
+- **GIVEN** EMAIL_PROVIDER=mock (дефолт)
+- **WHEN** send_otp вызван с каналом email
+- **THEN** код «отправлен» (лог в Loki: email + код, как SMS)
+- **AND** возвращается Ok
+
+#### Scenario: Боевой SMTP-адаптер отправляет код
+
+- **GIVEN** EMAIL_PROVIDER=smtp и валидные SMTP-переменные
+- **WHEN** send_otp вызван с каналом email
+- **THEN** код отправлен через SMTP (aiosmtplib)
+- **AND** при ошибке SMTP — Err(ProviderUnavailable)
+
+#### Scenario: Email-канал в send_otp и resend_otp
+
+- **GIVEN** канал email (регистрация/вход)
+- **WHEN** вызван send_otp или resend_otp
+- **THEN** код сохраняется в Valkey и отправляется через EmailPort
+- **AND** при Err(ProviderUnavailable) — Err наружу (код не доставлен)
