@@ -29,7 +29,8 @@
   - [4.1 `users` — локальный профиль пользователя](#41-users--локальный-профиль-пользователя)
   - [4.2 `auth_sessions` — активные сессии](#42-auth_sessions--активные-сессии)
   - [4.3 `security_events` — решения защиты (append-only)](#43-security_events--решения-защиты-append-only)
-  - [4.4 Чего НЕ будет](#44-чего-не-будет)
+  - [4.4 `outbox` — отложенная публикация событий (transactional outbox)](#44-outbox--отложенная-публикация-событий-transactional-outbox)
+  - [4.5 Чего НЕ будет](#45-чего-не-будет)
 - [5. Сценарии](#5-сценарии)
   - [5.1 Регистрация — полный цикл (happy path)](#51-регистрация--полный-цикл-happy-path)
   - [5.2 Регистрация — шаг 1. `POST /api/v1/registration/email`](#52-регистрация--шаг-1-post-apiv1registrationemail)
@@ -572,12 +573,29 @@ Vue не общается с Keycloak напрямую. Все auth/registration
 
 **Retention:** 1 год (security-артефакт).
 
-### 4.4 Чего НЕ будет
+### 4.4 `outbox` — отложенная публикация событий (transactional outbox)
+
+Механизм надёжной доставки доменных событий (`UserRegisteredEvent`, `LoginSucceededEvent`, security-вердикты) подписчикам — `audit/`, batch-writer'у `security_events`. Событие пишется в `outbox` **в той же транзакции, что и данные** (атомарность: событие либо фиксируется вместе с успехом, либо не фиксируется вовсе — «событие об откатанной регистрации» невозможно). Фоновый outbox-воркер (Celery) забирает unpublish-нутые строки и публикует их в event bus; при падении — повтор (at-least-once). Use Case в request-path event bus не трогает.
+
+| Колонка | Тип | Nullable | Описание |
+|---------|-----|----------|----------|
+| id | uuid | Нет | PK, UUID v7 |
+| event_type | text | Нет | Тип события (`UserRegisteredEvent`, `LoginSucceededEvent`, ...) |
+| payload | jsonb | Нет | Тело события (без ПДн в открытом виде — только идентификаторы/HMAC) |
+| created_at | timestamptz | Нет | Момент записи (в транзакции с данными) |
+| published_at | timestamptz | **Да** | Момент публикации воркером. NULL — не опубликовано |
+
+**Индексы:** `(published_at) WHERE published_at IS NULL` — выборка unpublish-нутых.
+
+**Lifecycle:** вставка — в транзакции Use Case'а; публикация — outbox-воркером (Celery, Valkey-брокер); после публикации `published_at` проставляется, строка остаётся как журнал доставки (retention — по Q6, вместе с security_events — 1 год).
+
+### 4.5 Чего НЕ будет
 
 - Таблиц anonymous pre_auth / registration_flows / registration_otps / registration_attempts — всё это ephemeral в Valkey и логах.
 - Анонимных сессий в `auth_sessions`.
 - Таблицы паролей/credentials (пароль только в Keycloak).
 - Синхронной записи на публичных ручках (кроме успехов и асинхронных вердиктов).
+- Публикации событий в event bus из request-path Use Case'а (только через outbox, см. 4.4).
 
 ---
 
@@ -671,8 +689,8 @@ Vue не общается с Keycloak напрямую. Все auth/registration
 4. **Транзакция UoW (Postgres) — единственная запись в БД за всю регистрацию:**
    - `INSERT users` (keycloak_user_id, `last_name`, `first_name`, `middle_name`, email, телефон, `status=pending_verification`);
    - `INSERT auth_sessions` (user_id, device_info, expires_at);
-   - pre_auth → `completed` в Valkey;
-   - audit-событие `UserRegisteredEvent` → async.
+   - `INSERT outbox` (event_type=`UserRegisteredEvent`, payload — user_id, email, device_info) — в той же транзакции; публикацию асинхронно обеспечивает outbox-воркер (см. 4.4, 6.3);
+   - pre_auth → `completed` в Valkey.
 5. Токены: password grant в Keycloak; refresh → HttpOnly cookie `refresh_token`; access — в теле ответа.
 6. Редирект фронтенда в `/dashboard`.
 
@@ -795,6 +813,7 @@ Vue не общается с Keycloak напрямую. Все auth/registration
 
 - **Истечение сессий:** `auth_sessions` активные с истёкшим таймаутом → `expired`.
 - **Асинхронная запись security_events** через event bus / очередь (Celery + Valkey-брокер).
+- **Outbox-воркер:** забирает unpublish-нутые события из `outbox` (см. 4.4) и публикует их в event bus (атомарная доставка событий подписчикам: audit, security_events-writer).
 - **Отправка OTP** (Keycloak email / SMS-шлюз) — асинхронно, не в request-cycle.
 - Cleanup pre_auth в БД не нужен (pre_auth в кеше).
 

@@ -35,6 +35,7 @@
 | 1.1 | `add-users-table` | `users` | Модель + Alembic-миграция (UUID v7, `keycloak_user_id` UNIQUE, `email` UNIQUE, `status` enum, ФИО, телефон). Репозиторий (CRUD). Тесты: создание, поиск по email/keycloak_user_id, уникальность. | `feat/users-table` |
 | 1.2 | `add-auth-sessions-table` | `auth_sessions` | Модель + миграция (FK → `users.id`, `keycloak_sid` UNIQUE, `status` enum, `device_info` jsonb, таймстемпы). Репозиторий. Тесты: создание, обновление `last_activity_at`, закрытие (expired/revoked), индексы. | `feat/auth-sessions-table` |
 | 1.3 | `add-security-events-table` | `security_events` | Модель + миграция (append-only, `event_type` enum, `subject_type` enum, `ip_address` inet NOT NULL, `subject_hash` bytea, `details` jsonb). Репозиторий (только INSERT). Тесты: запись вердиктов, запрет UPDATE/DELETE. | `feat/security-events-table` |
+| 1.4 | `add-outbox-table` | `outbox` | Модель + миграция (transactional outbox: `event_type`, `payload` jsonb, `created_at`, `published_at` NULLABLE; индекс partial `(published_at) WHERE published_at IS NULL`). Репозиторий (INSERT + выборка unpublish-нутых + простановка `published_at`). Тесты: запись в транзакции, выборка, идемпотентная повторная публикация. | `feat/outbox-table` |
 
 **Почему в этом порядке:** `users` — цель FK для `auth_sessions`; `security_events` — независимая, но нужна для rate-limit (группа 3).
 
@@ -61,7 +62,7 @@
 | 3.2 | `add-registration-email-verify` | `POST /registration/email/verify` | Use case: pre_auth из cookie → OTP verify (Keycloak) → `step=email_verified`. Тесты: успех, неверный код, исчерпан лимит, истёкший pre_auth, неверный шаг. | `feat/registration-email-verify` |
 | 3.3 | `add-registration-phone` | `POST /registration/phone` | Use case: rate-limit → проверка телефона в Keycloak → обновление pre_auth → SMS-OTP. Тесты: успех, занятый телефон, rate-limit, невалидный E.164. | `feat/registration-phone` |
 | 3.4 | `add-registration-phone-verify` | `POST /registration/phone/verify` | Use case: pre_auth → SMS-OTP verify → `step=phone_verified`. Тесты: как 3.2. | `feat/registration-phone-verify` |
-| 3.5 | `add-registration-profile` | `POST /registration/profile` | Use case: валидация ФИО/пароля → создание пользователя в Keycloak (admin API) → транзакция UoW: `INSERT users` + `INSERT auth_sessions` → pre_auth `completed` → токены (password grant) → cookie. Компенсация при сбое БД (удаление KC-пользователя). Тесты: успех, слабый пароль, невалидное ФИО, истёкший pre_auth, сбой БД. | `feat/registration-profile` |
+| 3.5 | `add-registration-profile` | `POST /registration/profile` | Use case: валидация ФИО/пароля → создание пользователя в Keycloak (admin API) → транзакция UoW: `INSERT users` + `INSERT auth_sessions` + `INSERT outbox` (`UserRegisteredEvent` — в той же транзакции, публикацию асинхронно обеспечивает outbox-воркер 5.2) → pre_auth `completed` → токены (password grant) → cookie. Компенсация при сбое БД (удаление KC-пользователя). Тесты: успех, слабый пароль, невалидное ФИО, истёкший pre_auth, сбой БД. | `feat/registration-profile` |
 
 **Почему по одной ручке:** каждый метод — законченный сценарий с тестами. `profile` — самый сложный (Keycloak + БД + токены), поэтому последний в группе.
 
@@ -85,8 +86,9 @@
 | # | Change | Что | Ветка |
 |---|--------|-----|-------|
 | 5.1 | `add-security-events-writer` | Асинхронная запись `security_events` через event bus / Celery: триггеры `ip_blocked`, `account_locked`, `account_unlocked`, `risk_alert`. Тесты: срабатывание порога → вердикт в БД, append-only. | `feat/security-events-writer` |
-| 5.2 | `add-admin-unblock` | `POST /admin/unblock`: удаление `block:ip`/`block:acct` из Valkey + запись `ip_unblocked`/`account_unlocked` в `security_events`. Swagger-only. Тесты: снятие блока IP, снятие блока учётки, запись вердикта. | `feat/admin-unblock` |
-| 5.3 | `add-session-expiry-job` | Фоновая задача (Celery): закрытие `auth_sessions` с истёкшим таймаутом (`status=expired`). Тесты: истёкшая сессия → expired, активная остаётся. | `feat/session-expiry-job` |
+| 5.2 | `add-outbox-worker` | Outbox-воркер (Celery, Valkey-брокер): забирает unpublish-нутые события из `outbox` → публикация в event bus (at-least-once, `published_at`). Подписчики: `audit/event_handlers.py` (`audit_logs`), security-events-writer. Тесты: событие из транзакции → публикация, повтор при сбое, идемпотентность. | `feat/outbox-worker` |
+| 5.3 | `add-admin-unblock` | `POST /admin/unblock`: удаление `block:ip`/`block:acct` из Valkey + запись `ip_unblocked`/`account_unlocked` в `security_events`. Swagger-only. Тесты: снятие блока IP, снятие блока учётки, запись вердикта. | `feat/admin-unblock` |
+| 5.4 | `add-session-expiry-job` | Фоновая задача (Celery): закрытие `auth_sessions` с истёкшим таймаутом (`status=expired`). Тесты: истёкшая сессия → expired, активная остаётся. | `feat/session-expiry-job` |
 
 ---
 
@@ -155,6 +157,7 @@ openspec new change add-core-security
 openspec new change add-users-table
 openspec new change add-auth-sessions-table
 openspec new change add-security-events-table
+openspec new change add-outbox-table
 ```
 
 ### Группа 2: Valkey-механизмы
@@ -185,6 +188,7 @@ openspec new change add-authz-logout
 ### Группа 5: защита и аудит
 ```
 openspec new change add-security-events-writer
+openspec new change add-outbox-worker
 openspec new change add-admin-unblock
 openspec new change add-session-expiry-job
 ```
