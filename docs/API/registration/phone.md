@@ -71,8 +71,14 @@
 6. **Обновление pre_auth (Valkey):** Сервис обновляет запись: `phone_enc` (Fernet-шифрование), `step=phone`, sliding TTL.  
    _Технически: Use Case вызывает `PreAuthPublicApiProtocol.step_session(pre_auth_id, step="phone", phone=phone)`._
 
-7. **Отправка SMS-OTP (ex-service → SMS-шлюз):** Сервис генерирует OTP-код, хранит хеш в Valkey (`otp:{pre_auth_id}:phone`), отправляет SMS через шлюз (async, mock-адаптер сейчас).  
-   _Технически: Use Case вызывает `OtpPort.send_otp(pre_auth_id, channel="phone")` и `SmsPort.send_sms(phone, code)`._
+7. **Отправка SMS-OTP (ex-service → SMS-шлюз):** Сервис генерирует OTP-код, хранит хеш в Valkey (`otp:{pre_auth_id}:phone`) и отправляет SMS через шлюз.  
+   _Технически: Use Case вызывает `OtpPort.send_otp(pre_auth_id, channel="phone")`, который делегирует в `SmsPort.send_sms(phone, code)`. Выбор адаптера — через `config.py` (env-переменная `SMS_PROVIDER`):_
+
+   7.1. **`SMS_PROVIDER=mock`** (dev-режим, сейчас): mock-адаптер не отправляет реальные SMS, а логирует код в Loki и возвращает `Ok`.  
+   _Технически: Use Case регистрирует mock-адаптер через `SmsPort` (через `config.py`). Код OTP доступен для ручного тестирования в логах._
+
+   7.2. **`SMS_PROVIDER=provider`** (prod, отдельный change при деплое): боевой SMS-провайдер (внешний шлюз, API-ключи, retry при сбое).  
+   _Технически: Use Case регистрирует боевой адаптер через `SmsPort` (через `config.py`). Адаптер вызывает API провайдера, при ошибке — retry (Celery), при недоступности — `503 provider_unavailable` (fail-closed)._
 
 8. **Формирование ответа:** Сервер возвращает `201` с телом `{ "step": "phone_otp_sent" }`.  
    _Технически: Use Case возвращает `Ok({"step": "phone_otp_sent"})`; Router формирует `RegistrationPhoneResponse`._
