@@ -37,5 +37,5 @@
 - **Анонимное состояние — только в Valkey** (pre_auth, OTP, rate-limit). В БД на публичных шагах не пишется ничего.
 - **User enumeration закрыт** — занятый email/телефон даёт тот же ответ `201`, что и свободный (решение Q1).
 - **State-машина** — `email → email_verified → phone → phone_verified → completed`. Пропуск шага отсевается (`409 invalid_step`).
-- **Cookie `reg_pre_auth`** — HttpOnly, Secure, SameSite=Strict, Path=/api/v1/registration. Хранит `pre_auth_id` (UUID v7).
+- **Cookie `reg_pre_auth`** — HttpOnly, Secure, SameSite=Strict, Path=/api/v1/registration. Хранит `pre_auth_id` (UUID v7). Cookie ограничена путём модуля регистрации — изолирует анонимные сессии регистрации от входа (authz использует `login_pre_auth`).
 - **Rate-limit** — ≤ 3 OTP-запросов/час на email/телефон, ≤ 5 pre_auth-созданий/час на IP (Valkey, fail-closed при недоступности).

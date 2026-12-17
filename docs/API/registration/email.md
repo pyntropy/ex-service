@@ -61,8 +61,8 @@
 4. **Создание pre_auth-сессии (Valkey):** Сервис создаёт запись `pre_auth:{pre_auth_id}` в Valkey: `type=registration`, `step=email`, `email_enc` (Fernet-шифрование), IP, UA, TTL 30 мин sliding.  
    _Технически: Use Case вызывает `PreAuthPublicApiProtocol.create_session(type="registration", email=email, ip=ip, user_agent=ua)`._
 
-5. **Установка cookie:** Сервер устанавливает HttpOnly cookie `reg_pre_auth` с `pre_auth_id`.  
-   _Технически: Use Case возвращает `pre_auth_id`; Router устанавливает cookie в ответе._
+5. **Установка cookie:** Сервер устанавливает HttpOnly cookie `reg_pre_auth` с `pre_auth_id`. Cookie доступна только на эндпоинтах модуля регистрации (`Path=/api/v1/registration`) — это изолирует анонимные pre_auth-сессии регистрации от других модулей (authz использует отдельную cookie `login_pre_auth`).  
+   _Технически: Use Case возвращает `pre_auth_id`; Router устанавливает cookie в ответе с Path=/api/v1/registration._
 
 6. **Отправка email-OTP (Keycloak):** Сервис вызывает Keycloak для отправки email-OTP через realm SMTP.  
    _Технически: Use Case вызывает `OtpPort.send_otp(pre_auth_id, channel="email")`; Keycloak генерирует код, хранит состояние, отправляет email._
