@@ -174,7 +174,7 @@
 
 ### 403 — `flow_expired`
 
-Pre_auth-сессия истекла (TTL 30 мин sliding) или завершена.
+Pre_auth-сессия истекла (TTL 10 мин sliding) или завершена.
 
 ### 409 — `invalid_step`
 

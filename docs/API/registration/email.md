@@ -58,7 +58,7 @@
    3.2. **Email свободен:** Переход к созданию pre_auth и отправке OTP.  
    _Технически: Use Case вызывает `PreAuthPublicApiProtocol.create_session()`._
 
-4. **Создание pre_auth-сессии (Valkey):** Сервис создаёт запись `pre_auth:{pre_auth_id}` в Valkey: `type=registration`, `step=email`, `email_enc` (Fernet-шифрование), IP, UA, TTL 30 мин sliding.  
+4. **Создание pre_auth-сессии (Valkey):** Сервис создаёт запись `pre_auth:{pre_auth_id}` в Valkey: `type=registration`, `step=email`, `email_enc` (Fernet-шифрование), IP, UA, TTL 10 мин sliding.  
    _Технически: Use Case вызывает `PreAuthPublicApiProtocol.create_session(type="registration", email=email, ip=ip, user_agent=ua)`._
 
 5. **Установка cookie:** Сервер устанавливает HttpOnly cookie `reg_pre_auth` с `pre_auth_id`. Cookie доступна только на эндпоинтах модуля регистрации (`Path=/api/v1/registration`) — это изолирует анонимные pre_auth-сессии регистрации от других модулей (authz использует отдельную cookie `login_pre_auth`).  

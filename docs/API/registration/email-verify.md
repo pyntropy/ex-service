@@ -74,7 +74,7 @@
    6.3. **Код верный:** Ключ `otp:{pre_auth_id}:email` удаляется из Valkey (код больше не нужен). Переход к обновлению pre_auth.  
    _Технически: Use Case вызывает `OtpPort.verify_otp()` (успех), затем `PreAuthPublicApiProtocol.step_session()`._
 
-7. **Обновление pre_auth (Valkey):** Сервис обновляет запись: `email_verified=true`, `step=email_verified`, sliding TTL (30 мин).  
+7. **Обновление pre_auth (Valkey):** Сервис обновляет запись: `email_verified=true`, `step=email_verified`, sliding TTL (10 мин).  
    _Технически: Use Case вызывает `PreAuthPublicApiProtocol.step_session(pre_auth_id, step="email_verified", email_verified=True)`._
 
 8. **Формирование ответа:** Сервер возвращает `200` с телом `{ "step": "phone" }`.  
@@ -129,7 +129,7 @@
 
 ### 403 — `flow_expired`
 
-Pre_auth-сессия истекла (TTL 30 мин sliding) или завершена. Пользователь должен начать регистрацию заново.
+Pre_auth-сессия истекла (TTL 10 мин sliding) или завершена. Пользователь должен начать регистрацию заново.
 
 ```json
 {
