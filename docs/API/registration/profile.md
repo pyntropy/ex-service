@@ -239,7 +239,7 @@ Keycloak или Valkey недоступен. Публичные ручки в fa
 | 2  | ФИО в БД | три колонки `last_name`/`first_name`/`middle_name` | три колонки `last_name`/`first_name`/`middle_name` (миграция 0006) | согласовано (change fix-users-full-name-columns) |
 | 3  | Cookie `reg_pre_auth` на шаге email | устанавливается | устанавливается (DTO `pre_auth_id` + Set-Cookie в роутере) | согласовано (change fix-registration-email-cookie) |
 | 4  | `keycloak_sid` в auth_sessions | берётся из Keycloak | claim `sid` из access_token Keycloak (password grant, PyJWT) | согласовано (change fix-keycloak-sid-from-jwt) |
-| 5  | Rate-limit identifier | email/phone | открытый идентификатор (HMAC_EMAIL/HMAC_PHONE не реализованы) | known limitation |
+| 5  | Rate-limit identifier | email/phone | HMAC-SHA256 от ключа `RATE_LIMIT_HMAC_KEY` (fail-open без ключа — dev) | согласовано (change fix-rate-limit-hmac-identifier) |
 | 6  | Keycloak attributes | `middle_name`, `phone`, `phone_verified` в attributes; `emailVerified=true` | mock-адаптер не сохраняет attributes; боевой адаптер — отдельный change | known limitation |
 | 7  | Outbox-воркер (Celery) | публикует события из `outbox` | таблица `outbox` + запись события реализованы; фоновый воркер — отдельный change (вне scope) | known limitation |
 | 8  | SMS-провайдер | боевой провайдер | только mock (`SMS_PROVIDER=mock`) | known limitation |

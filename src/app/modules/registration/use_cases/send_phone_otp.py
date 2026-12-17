@@ -6,6 +6,7 @@ User enumeration закрыт: занятый телефон → тот же о�
 """
 
 import structlog
+from app.core.hashing import hmac_identifier
 from app.core.result import Err, Ok, Result
 from app.modules.otp.public_api import OtpPublicApiProtocol
 from app.modules.otp.schemas import SendOtpInput
@@ -35,6 +36,7 @@ class SendPhoneOtpUseCase:
         keycloak_admin: KeycloakAdminPort,
         pre_auth: PreAuthPublicApiProtocol,
         otp: OtpPublicApiProtocol,
+        hmac_key: str | None = None,
     ) -> None:
         """Сохраняет зависимости (инжект через конструктор, D-4).
 
@@ -43,11 +45,14 @@ class SendPhoneOtpUseCase:
             keycloak_admin: порт Keycloak Admin API (проверка занятости телефона).
             pre_auth: публичный API модуля pre_auth (чтение/обновление сессии).
             otp: публичный API модуля otp (отправка SMS-OTP).
+            hmac_key: секретный ключ HMAC для идентификатора телефона
+                (RATE_LIMIT_HMAC_KEY); None — fail-open (dev).
         """
         self._rate_limit = rate_limit
         self._keycloak_admin = keycloak_admin
         self._pre_auth = pre_auth
         self._otp = otp
+        self._hmac_key = hmac_key
 
     async def execute(
         self, input: PhoneRequest, pre_auth_id: str
@@ -80,12 +85,14 @@ class SendPhoneOtpUseCase:
             return Err(InvalidStep())
 
         # 3. Rate-limit SMS-запросов на телефон (≤ 3 SMS/час на телефон).
-        # TODO: HMAC_PHONE — открытый телефон в rate-limit (known limitation).
+        # Идентификатор телефона — HMAC-SHA256 (RATE_LIMIT_HMAC_KEY); без ключа
+        # (dev) — fail-open: открытый телефон (не ломает dev-режим).
+        phone_hash = hmac_identifier(input.phone, self._hmac_key)
         rate_result = await self._rate_limit.check_limit(
-            CheckLimitInput(operation="phone", identifier=input.phone)
+            CheckLimitInput(operation="phone", identifier=phone_hash)
         )
         if rate_result.is_err:
-            logger.warning("registration_phone_rate_limited", phone=input.phone)
+            logger.warning("registration_phone_rate_limited", phone_hash=phone_hash)
             return Err(RateLimitError())
 
         # 4. Проверка занятости телефона в Keycloak.

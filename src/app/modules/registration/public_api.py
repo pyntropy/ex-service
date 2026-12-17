@@ -227,6 +227,7 @@ def create_registration_public_api(
     otp: OtpPublicApiProtocol,
     keycloak: KeycloakPort,
     session_factory: async_sessionmaker[AsyncSession],
+    hmac_key: str | None = None,
 ) -> RegistrationPublicApi:
     """Фабрика для composition root: собирает Use Cases с инжектом портов.
 
@@ -237,14 +238,16 @@ def create_registration_public_api(
         otp: публичный API модуля otp.
         keycloak: порт IdP (password grant для завершения регистрации).
         session_factory: фабрика AsyncSession для UnitOfWork.
+        hmac_key: секретный ключ HMAC для идентификаторов rate-limit
+            (email/phone); None — fail-open (dev).
 
     Returns:
         RegistrationPublicApi: готовый к регистрации в ModuleRegistry экземпляр.
     """
     return RegistrationPublicApi(
-        SendEmailOtpUseCase(rate_limit, keycloak_admin, pre_auth, otp),
+        SendEmailOtpUseCase(rate_limit, keycloak_admin, pre_auth, otp, hmac_key),
         VerifyEmailOtpUseCase(rate_limit, pre_auth, otp),
-        SendPhoneOtpUseCase(rate_limit, keycloak_admin, pre_auth, otp),
+        SendPhoneOtpUseCase(rate_limit, keycloak_admin, pre_auth, otp, hmac_key),
         VerifyPhoneOtpUseCase(rate_limit, pre_auth, otp),
         CompleteRegistrationUseCase(pre_auth, keycloak_admin, keycloak, session_factory),
     )

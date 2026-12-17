@@ -6,6 +6,7 @@ User enumeration закрыт: занятый email возвращает тот 
 """
 
 import structlog
+from app.core.hashing import hmac_identifier
 from app.core.result import Err, Ok, Result
 from app.modules.otp.public_api import OtpPublicApiProtocol
 from app.modules.otp.schemas import SendOtpInput
@@ -30,6 +31,7 @@ class SendEmailOtpUseCase:
         keycloak_admin: KeycloakAdminPort,
         pre_auth: PreAuthPublicApiProtocol,
         otp: OtpPublicApiProtocol,
+        hmac_key: str | None = None,
     ) -> None:
         """Сохраняет зависимости (инжект через конструктор, D-4).
 
@@ -38,11 +40,14 @@ class SendEmailOtpUseCase:
             keycloak_admin: порт Keycloak Admin API (проверка занятости email).
             pre_auth: публичный API модуля pre_auth (создание anonymous-сессии).
             otp: публичный API модуля otp (отправка email-OTP).
+            hmac_key: секретный ключ HMAC для идентификатора email
+                (RATE_LIMIT_HMAC_KEY); None — fail-open (dev).
         """
         self._rate_limit = rate_limit
         self._keycloak_admin = keycloak_admin
         self._pre_auth = pre_auth
         self._otp = otp
+        self._hmac_key = hmac_key
 
     async def execute(
         self, input: EmailRequest, ip: str, user_agent: str
@@ -61,13 +66,14 @@ class SendEmailOtpUseCase:
             лимита.
         """
         # 1. Rate-limit: ≤ 3 OTP/час на email, ≤ 5 pre_auth/час на IP.
-        # TODO: HMAC_EMAIL — нужен хеш email для rate-limit (отдельный change).
-        # Пока используем открытый email (небезопасно, но работает для MVP).
+        # Идентификатор email — HMAC-SHA256 (RATE_LIMIT_HMAC_KEY); без ключа
+        # (dev) — fail-open: открытый email (не ломает dev-режим).
+        email_hash = hmac_identifier(input.email, self._hmac_key)
         rate_result = await self._rate_limit.check_limit(
-            CheckLimitInput(operation="email", identifier=input.email)
+            CheckLimitInput(operation="email", identifier=email_hash)
         )
         if rate_result.is_err:
-            logger.warning("registration_rate_limited", email=input.email, reason="email")
+            logger.warning("registration_rate_limited", email_hash=email_hash, reason="email")
             return Err(RegRateLimitError())
 
         ip_rate_result = await self._rate_limit.check_limit(
@@ -83,7 +89,7 @@ class SendEmailOtpUseCase:
         if user_id is not None:
             # Email занят: не отправляем OTP, но возвращаем тот же ответ (user enumeration).
             # pre_auth-сессия не создаётся — cookie не ставится (pre_auth_id=None).
-            logger.info("registration_email_taken", email_hash="TODO:hmac")
+            logger.info("registration_email_taken", email_hash=email_hash)
             return Ok(RegistrationEmailResponse(step="email_otp_sent", pre_auth_id=None))
 
         # 3. Создание pre_auth-сессии (Valkey).

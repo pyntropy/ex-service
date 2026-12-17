@@ -58,6 +58,11 @@ class Settings(BaseSettings):
     smtp_use_tls: bool = True
     smtp_starttls: bool = False
 
+    # Rate-limit (модуль rate_limit): HMAC-ключ для идентификаторов email/phone.
+    # В prod обязателен (RATE_LIMIT_HMAC_KEY): идентификаторы не читаемы в Valkey.
+    # Без ключа (dev) — fail-open: открытый email/phone в ключах счётчиков.
+    rate_limit_hmac_key: SecretStr | None = None
+
 
 @functools.lru_cache
 def get_settings() -> Settings:

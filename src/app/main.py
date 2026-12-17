@@ -219,6 +219,9 @@ def wire_contracts(
             module_registry.resolve(OtpPublicApiProtocol),
             keycloak,
             session_factory,
+            settings.rate_limit_hmac_key.get_secret_value()
+            if settings.rate_limit_hmac_key
+            else None,
         ),
     )
 

@@ -123,7 +123,8 @@ def test_send_phone_otp_success() -> None:
     )
     otp = FakeOtpApi(Ok(None))
 
-    use_case = SendPhoneOtpUseCase(rate_limit, keycloak_admin, pre_auth, otp)
+    # Ключ задан: identifier телефона — HMAC-SHA256, не открытый телефон.
+    use_case = SendPhoneOtpUseCase(rate_limit, keycloak_admin, pre_auth, otp, hmac_key="test-key")
     result = asyncio.run(
         use_case.execute(
             PhoneRequest(phone="+79991234567"),
@@ -135,6 +136,12 @@ def test_send_phone_otp_success() -> None:
     assert isinstance(result.value, RegistrationPhoneResponse)
     assert result.value.step == "phone_otp_sent"
     assert len(rate_limit.calls) == 1
+    # Identifier телефона — HMAC (не открытый телефон).
+    from app.core.hashing import hmac_identifier
+
+    phone_call = rate_limit.calls[0]
+    assert phone_call.identifier == hmac_identifier("+79991234567", "test-key")
+    assert "+79991234567" not in phone_call.identifier
     assert len(keycloak_admin.calls) == 1
     assert len(pre_auth.get_calls) == 1
     assert len(pre_auth.step_calls) == 1

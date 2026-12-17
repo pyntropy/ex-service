@@ -113,7 +113,8 @@ def test_send_email_otp_success() -> None:
     )
     otp = FakeOtpApi(Ok(None))
 
-    use_case = SendEmailOtpUseCase(rate_limit, keycloak_admin, pre_auth, otp)
+    # Ключ задан: identifier email — HMAC-SHA256, не открытый email.
+    use_case = SendEmailOtpUseCase(rate_limit, keycloak_admin, pre_auth, otp, hmac_key="test-key")
     result = asyncio.run(
         use_case.execute(
             EmailRequest(email="user@company.ru"),
@@ -127,6 +128,14 @@ def test_send_email_otp_success() -> None:
     assert result.value.step == "email_otp_sent"
     assert result.value.pre_auth_id == "test-uuid"  # pre_auth_id возвращается в DTO
     assert len(rate_limit.calls) == 2  # email + ip
+    # Identifier email — HMAC (не открытый email); identifier ip — открытый.
+    from app.core.hashing import hmac_identifier
+
+    email_call = next(c for c in rate_limit.calls if c.operation == "email")
+    assert email_call.identifier == hmac_identifier("user@company.ru", "test-key")
+    assert "user@company.ru" not in email_call.identifier
+    ip_call = next(c for c in rate_limit.calls if c.operation == "ip:flows")
+    assert ip_call.identifier == "1.2.3.4"
     assert keycloak_admin.calls == ["user@company.ru"]
     assert len(pre_auth.calls) == 1
     assert len(otp.calls) == 1

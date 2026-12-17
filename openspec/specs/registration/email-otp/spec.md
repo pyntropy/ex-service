@@ -22,7 +22,7 @@
 
 ### Requirement: Rate-limit на email и IP
 
-Система SHALL проверять rate-limit перед обработкой запроса: ≤ 3 OTP-запросов/час на email (по `HMAC_EMAIL`) и ≤ 5 pre_auth-созданий/час на IP. Превышение лимита MUST возвращать `429 rate_limited`.
+Система SHALL проверять rate-limit перед обработкой запроса: ≤ 3 OTP-запросов/час на email (по `HMAC_EMAIL` — HMAC-SHA256 от email с ключом `RATE_LIMIT_HMAC_KEY`) и ≤ 5 pre_auth-созданий/час на IP. Превышение лимита MUST возвращать `429 rate_limited`.
 
 #### Scenario: Превышен лимит на email
 
