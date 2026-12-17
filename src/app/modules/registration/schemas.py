@@ -20,3 +20,25 @@ class RegistrationEmailResponse(BaseModel):
         default="email_otp_sent",
         description="Текущий шаг регистрации",
     )
+
+
+class OtpCodeRequest(BaseModel):
+    """Запрос подтверждения OTP-кода."""
+
+    code: str = Field(
+        ...,
+        description="6-значный OTP-код",
+        examples=["123456"],
+        min_length=6,
+        max_length=6,
+        pattern=r"^\d{6}$",
+    )
+
+
+class RegistrationEmailVerifyResponse(BaseModel):
+    """Ответ на подтверждение email-OTP."""
+
+    step: str = Field(
+        default="phone",
+        description="Текущий шаг регистрации",
+    )

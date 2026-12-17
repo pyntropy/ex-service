@@ -1,0 +1,101 @@
+meta {
+  name: Регистрация: подтверждение email-OTP
+  type: http
+  seq: 2001
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/registration/email/verify
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "code": "123456"
+  }
+}
+
+headers {
+  Content-Type: application/json
+  Cookie: reg_pre_auth={{pre_auth_id}}
+}
+
+tests {
+  test("200 — email подтверждён", function() {
+    if (res.getStatus() === 200) {
+      const body = res.getBody();
+      expect(body).to.have.property("step", "phone");
+    }
+  });
+
+  test("422 — некорректный формат кода", function() {
+    if (res.getStatus() === 422) {
+      const body = res.getBody();
+      expect(body).to.have.property("detail");
+    }
+  });
+
+  test("401 — неверный OTP-код", function() {
+    if (res.getStatus() === 401) {
+      const body = res.getBody();
+      expect(body.error).to.have.property("code", "invalid_otp");
+    }
+  });
+
+  test("403 — сессия истекла", function() {
+    if (res.getStatus() === 403) {
+      const body = res.getBody();
+      expect(body.error).to.have.property("code", "flow_expired");
+    }
+  });
+
+  test("409 — неверный шаг", function() {
+    if (res.getStatus() === 409) {
+      const body = res.getBody();
+      expect(body.error).to.have.property("code", "invalid_step");
+    }
+  });
+
+  test("410 — OTP истёк", function() {
+    if (res.getStatus() === 410) {
+      const body = res.getBody();
+      expect(body.error).to.have.property("code", "otp_expired");
+    }
+  });
+
+  test("429 — превышен лимит", function() {
+    if (res.getStatus() === 429) {
+      const body = res.getBody();
+      expect(body.error).to.have.property("code");
+    }
+  });
+
+  test("503 — сервис недоступен", function() {
+    if (res.getStatus() === 503) {
+      const body = res.getBody();
+      expect(body.error).to.have.property("code", "provider_unavailable");
+    }
+  });
+}
+
+docs {
+  Второй шаг регистрации: POST /api/v1/registration/email/verify (модуль registration).
+
+  Проверяет OTP-код, обновляет шаг регистрации на email_verified.
+  Требует cookie reg_pre_auth (устанавливается на шаге email).
+
+  Ответы:
+  - 200: {"step": "phone"} — email подтверждён, следующий шаг — телефон
+  - 422: {"detail": [...]} — некорректный формат кода (FastAPI валидация)
+  - 401: {"error": {"code": "invalid_otp", "message": "Неверный OTP-код"}}
+  - 403: {"error": {"code": "flow_expired", "message": "Сессия регистрации истекла"}}
+  - 409: {"error": {"code": "invalid_step", "message": "Недопустимый шаг регистрации"}}
+  - 410: {"error": {"code": "otp_expired", "message": "Срок действия OTP-кода истёк"}}
+  - 429: {"error": {"code": "rate_limited" | "otp_attempts_exceeded", "message": ...}}
+  - 503: {"error": {"code": "provider_unavailable", "message": "Сервис временно недоступен"}}
+
+  Установите переменную коллекции BASE_URL (дефолт http://localhost:8000 — uvicorn).
+  Подставьте реальный pre_auth_id в Cookie: reg_pre_auth={{pre_auth_id}}.
+  Для тестирования сначала выполните запрос email.bru (первый шаг регистрации).
+}

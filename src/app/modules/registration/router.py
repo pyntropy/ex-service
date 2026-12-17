@@ -1,6 +1,7 @@
 """HTTP-роутер модуля registration: единственное место маппинга Err → HTTP (правило 5).
 
 POST /api/v1/registration/email — первый шаг регистрации: запрос email-OTP.
+POST /api/v1/registration/email/verify — второй шаг: подтверждение email-OTP.
 Устанавливает cookie reg_pre_auth (HttpOnly, Secure, SameSite=Strict,
 Path=/api/v1/registration) для изоляции anonymous-сессий регистрации.
 """
@@ -8,12 +9,22 @@ Path=/api/v1/registration) для изоляции anonymous-сессий рег
 import structlog
 from app.core.registry import module_registry
 from app.modules.registration.errors import (
+    FlowExpired,
+    InvalidOtp,
+    InvalidStep,
+    OtpAttemptsExceeded,
+    OtpExpired,
     ProviderUnavailableError,
     RateLimitError,
     RegistrationError,
 )
 from app.modules.registration.public_api import RegistrationPublicApiProtocol
-from app.modules.registration.schemas import EmailRequest, RegistrationEmailResponse
+from app.modules.registration.schemas import (
+    EmailRequest,
+    OtpCodeRequest,
+    RegistrationEmailResponse,
+    RegistrationEmailVerifyResponse,
+)
 from fastapi import APIRouter, Request, Response, status
 from fastapi.responses import JSONResponse
 
@@ -61,6 +72,47 @@ async def send_email_otp(
     return result.value
 
 
+@router.post(
+    "/email/verify",
+    response_model=RegistrationEmailVerifyResponse,
+    summary="Подтверждение email-OTP",
+)
+async def verify_email_otp(
+    request: Request,
+    otp_request: OtpCodeRequest,
+) -> RegistrationEmailVerifyResponse | JSONResponse:
+    """Выполняет второй шаг регистрации: подтверждение email-OTP.
+
+    Args:
+        request: входящий запрос (IP для rate-limit, cookie reg_pre_auth).
+        otp_request: OTP-код (FastAPI валидирует тело до входа).
+
+    Returns:
+        RegistrationEmailVerifyResponse при успехе (step='phone');
+        либо ответ ошибки: 401 invalid_otp, 403 flow_expired, 409 invalid_step,
+        410 otp_expired, 429 rate_limited/otp_attempts_exceeded, 503 provider_unavailable.
+    """
+    # Извлечение pre_auth_id из cookie reg_pre_auth.
+    pre_auth_id = request.cookies.get("reg_pre_auth")
+    if not pre_auth_id:
+        return JSONResponse(
+            status_code=status.HTTP_403_FORBIDDEN,
+            content={"error": {"code": "flow_expired", "message": "Сессия регистрации истекла"}},
+        )
+
+    # Резолв публичного API модуля registration из ModuleRegistry (D-4).
+    api = module_registry.resolve(RegistrationPublicApiProtocol)
+
+    # IP из запроса (для rate-limit).
+    ip = request.client.host if request.client else "unknown"
+
+    result = await api.verify_email_otp(otp_request, pre_auth_id, ip)
+    if result.is_err:
+        return _map_verify_error(result.error)
+
+    return result.value
+
+
 def _map_registration_error(error: RegistrationError) -> JSONResponse:
     """Маппинг доменной ошибки регистрации в HTTP-ответ (единственное такое место).
 
@@ -72,6 +124,37 @@ def _map_registration_error(error: RegistrationError) -> JSONResponse:
         500 для прочих доменных ошибок; детали внутренностей не раскрываются.
     """
     if isinstance(error, RateLimitError):
+        status_code = status.HTTP_429_TOO_MANY_REQUESTS
+    elif isinstance(error, ProviderUnavailableError):
+        status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    else:
+        status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
+    return JSONResponse(
+        status_code=status_code,
+        content={"error": {"code": error.code, "message": error.message}},
+    )
+
+
+def _map_verify_error(error: RegistrationError) -> JSONResponse:
+    """Маппинг доменной ошибки подтверждения OTP в HTTP-ответ.
+
+    Args:
+        error: доменная ошибка из публичного API модуля.
+
+    Returns:
+        JSONResponse: 401 для InvalidOtp, 403 для FlowExpired, 409 для InvalidStep,
+        410 для OtpExpired, 429 для RateLimitError/OtpAttemptsExceeded,
+        503 для ProviderUnavailableError; детали внутренностей не раскрываются.
+    """
+    if isinstance(error, InvalidOtp):
+        status_code = status.HTTP_401_UNAUTHORIZED
+    elif isinstance(error, FlowExpired):
+        status_code = status.HTTP_403_FORBIDDEN
+    elif isinstance(error, InvalidStep):
+        status_code = status.HTTP_409_CONFLICT
+    elif isinstance(error, OtpExpired):
+        status_code = status.HTTP_410_GONE
+    elif isinstance(error, (RateLimitError, OtpAttemptsExceeded)):
         status_code = status.HTTP_429_TOO_MANY_REQUESTS
     elif isinstance(error, ProviderUnavailableError):
         status_code = status.HTTP_503_SERVICE_UNAVAILABLE

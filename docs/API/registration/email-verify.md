@@ -55,7 +55,7 @@
    _Технически: Use Case проверяет `session.status == "active"` и `session.step == "email"`._
 
 3. **Rate limit попыток проверки (Valkey):** Проверка лимита проверок кода с IP: ≤ 10 попыток verify/час на IP. Превышение → `429 rate_limited` — отсекает перебор кодов до дорогих операций (Keycloak).  
-   _Технически: Use Case вызывает `RateLimitPort.check("ip:otp_verify", ip)`. ⚠ Счётчик `ip:otp_verify` требуется добавить в справочник ключей draft.md §2.3 (сейчас там описаны только счётчики отправки)._
+   _Технически: Use Case вызывает `RateLimitPort.check("ip:otp_verify", ip)`. Счётчик `ip:otp_verify` добавлен в справочник ключей rate_limit (порог 10, окно 1 час)._
 
 4. **Проверка OTP:** Сервис проверяет запись `otp:{pre_auth_id}:email` в Valkey: TTL не истёк, `attempts < max_attempts` (5). Лимит попыток на один код — вторая линия защиты от перебора (6-значный код × 5 попыток × TTL 5 мин = перебор бесперспективен).  
    _Технически: Use Case вызывает `OtpPort.verify_otp(pre_auth_id, channel="email", code=code)`._

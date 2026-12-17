@@ -17,8 +17,14 @@ from app.modules.pre_auth.public_api import PreAuthPublicApiProtocol
 from app.modules.rate_limit.public_api import RateLimitPublicApiProtocol
 from app.modules.registration.errors import RegistrationError
 from app.modules.registration.ports import KeycloakAdminPort
-from app.modules.registration.schemas import EmailRequest, RegistrationEmailResponse
+from app.modules.registration.schemas import (
+    EmailRequest,
+    OtpCodeRequest,
+    RegistrationEmailResponse,
+    RegistrationEmailVerifyResponse,
+)
 from app.modules.registration.use_cases.send_email_otp import SendEmailOtpUseCase
+from app.modules.registration.use_cases.verify_email_otp import VerifyEmailOtpUseCase
 
 
 @runtime_checkable
@@ -40,20 +46,38 @@ class RegistrationPublicApiProtocol(Protocol):
         """
         ...
 
+    async def verify_email_otp(
+        self, input: OtpCodeRequest, pre_auth_id: str, ip: str
+    ) -> Result[RegistrationEmailVerifyResponse, RegistrationError]:
+        """Подтверждает email-OTP для регистрации.
+
+        Args:
+            input: OTP-код.
+            pre_auth_id: идентификатор pre_auth-сессии (из cookie).
+            ip: IP-адрес клиента (для rate-limit).
+
+        Returns:
+            Ok(RegistrationEmailVerifyResponse) при успехе; Err с доменной ошибкой.
+        """
+        ...
+
 
 class RegistrationPublicApi:
-    """Реализация RegistrationPublicApiProtocol: делегирует Use Case."""
+    """Реализация RegistrationPublicApiProtocol: делегирует Use Cases."""
 
     def __init__(
         self,
         send_email_otp_use_case: SendEmailOtpUseCase,
+        verify_email_otp_use_case: VerifyEmailOtpUseCase,
     ) -> None:
         """Сохраняет Use Cases (инжект через конструктор, D-4).
 
         Args:
             send_email_otp_use_case: сценарий запроса email-OTP.
+            verify_email_otp_use_case: сценарий подтверждения email-OTP.
         """
         self._send_email_otp_use_case = send_email_otp_use_case
+        self._verify_email_otp_use_case = verify_email_otp_use_case
 
     async def send_email_otp(
         self, input: EmailRequest, ip: str, user_agent: str
@@ -69,6 +93,21 @@ class RegistrationPublicApi:
             Ok(RegistrationEmailResponse) либо Err с доменной ошибкой.
         """
         return await self._send_email_otp_use_case.execute(input, ip, user_agent)
+
+    async def verify_email_otp(
+        self, input: OtpCodeRequest, pre_auth_id: str, ip: str
+    ) -> Result[RegistrationEmailVerifyResponse, RegistrationError]:
+        """Подтверждает email-OTP (делегирование Use Case).
+
+        Args:
+            input: OTP-код.
+            pre_auth_id: идентификатор pre_auth-сессии.
+            ip: IP-адрес клиента.
+
+        Returns:
+            Ok(RegistrationEmailVerifyResponse) либо Err с доменной ошибкой.
+        """
+        return await self._verify_email_otp_use_case.execute(input, pre_auth_id, ip)
 
 
 def create_registration_public_api(
@@ -90,4 +129,5 @@ def create_registration_public_api(
     """
     return RegistrationPublicApi(
         SendEmailOtpUseCase(rate_limit, keycloak_admin, pre_auth, otp),
+        VerifyEmailOtpUseCase(rate_limit, pre_auth, otp),
     )

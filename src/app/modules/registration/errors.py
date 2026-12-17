@@ -31,3 +31,38 @@ class ProviderUnavailableError(RegistrationError):
 
     code = "provider_unavailable"
     message = "Сервис временно недоступен"
+
+
+class FlowExpired(RegistrationError):
+    """Pre_auth-сессия истекла или завершена (TTL 10 мин sliding)."""
+
+    code = "flow_expired"
+    message = "Сессия регистрации истекла"
+
+
+class InvalidStep(RegistrationError):
+    """Пользователь пытается выполнить действие на неверном шаге."""
+
+    code = "invalid_step"
+    message = "Недопустимый шаг регистрации"
+
+
+class InvalidOtp(RegistrationError):
+    """Неверный OTP-код."""
+
+    code = "invalid_otp"
+    message = "Неверный OTP-код"
+
+
+class OtpExpired(RegistrationError):
+    """OTP-код истёк (TTL 5 мин жёсткий)."""
+
+    code = "otp_expired"
+    message = "Срок действия OTP-кода истёк"
+
+
+class OtpAttemptsExceeded(RegistrationError):
+    """Исчерпан лимит попыток проверки OTP (5 попыток)."""
+
+    code = "otp_attempts_exceeded"
+    message = "Превышен лимит попыток OTP"
