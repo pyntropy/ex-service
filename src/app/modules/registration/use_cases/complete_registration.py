@@ -144,7 +144,9 @@ class CompleteRegistrationUseCase:
                     "keycloak_user_id": uuid.UUID(keycloak_user_id),
                     "email": email,
                     "phone": phone,
-                    "full_name": f"{input.last_name} {input.first_name}",
+                    "last_name": input.last_name,
+                    "first_name": input.first_name,
+                    "middle_name": input.middle_name,
                     "status": UserStatus.PENDING_VERIFICATION,
                 }
                 await uow.session.execute(insert(User).values(**user_values))

@@ -26,9 +26,9 @@
 
 | Объект       | Свойство        | Тип    | Обязательный | Описание                                      |
 | ------------- | --------------- | ------ | ------------ | --------------------------------------------- |
-| —       | last_name       | string | Да           | Фамилия (только буквы/дефисы/пробелы, ≤ 128; хранится в БД в unified-колонке `users.full_name`) |
-| —       | first_name      | string | Да           | Имя (только буквы/дефисы/пробелы, ≤ 128; хранится в БД в unified-колонке `users.full_name`)     |
-| —             | middle_name     | string | Нет          | Отчество (опционально, ≤ 128)                |
+| —       | last_name       | string | Да           | Фамилия (только буквы/дефисы/пробелы, ≤ 128; хранится в БД в колонке `users.last_name`) |
+| —       | first_name      | string | Да           | Имя (только буквы/дефисы/пробелы, ≤ 128; хранится в БД в колонке `users.first_name`)     |
+| —             | middle_name     | string | Нет          | Отчество (опционально, ≤ 128; хранится в БД в колонке `users.middle_name`, NULL если не передано) |
 | —             | password        | string | Да           | Пароль (≥ 12 символов, complexity)           |
 | —             | password_confirm| string | Да           | Подтверждение пароля (должно совпадать)      |
 
@@ -75,7 +75,7 @@
    _Технически: Use Case вызывает `KeycloakAdminPort.create_user()` и `KeycloakAdminPort.set_password()`. Примечание: в mock-адаптере (`AUTH_PROVIDER=mock`) `create_user()` возвращает фиксированный UUID, attributes не сохраняются; боевой адаптер — отдельный change._
 
 7. **Транзакция UoW (Postgres) — единственная запись в БД за всю регистрацию:**
-   - `INSERT users` (keycloak_user_id, `full_name` — unified-колонка «Фамилия Имя», email, телефон, `status=pending_verification`);
+   - `INSERT users` (keycloak_user_id, `last_name`, `first_name`, `middle_name`, email, телефон, `status=pending_verification`);
    - `INSERT auth_sessions` (user_id, device_info, expires_at, `keycloak_sid` — генерируется приложением, см. раздел «Расхождения»);
    - `INSERT outbox` (event_type=`UserRegisteredEvent`, payload — user_id, email, device_info, `created_at`, `published_at=NULL`).  
    _Технически: Use Case открывает `async with uow:`, выполняет repository-операции (включая запись события в outbox — в той же транзакции), `uow.commit()`._
@@ -236,7 +236,7 @@ Keycloak или Valkey недоступен. Публичные ручки в fa
 | #  | Пункт | Спека | Реализация | Статус |
 | -- | ----- | ----- | ---------- | ------ |
 | 1  | TTL pre_auth | 10 мин sliding | 10 мин sliding (`SESSION_TTL_SECONDS = 600`, `app/infrastructure/pre_auth/valkey_adapter.py`) | согласовано (change fix-pre-auth-ttl-10min) |
-| 2  | ФИО в БД | три колонки `last_name`/`first_name`/`middle_name` | единая колонка `users.full_name` = «Фамилия Имя» (отчество в БД не сохраняется, но возвращается в ответе) | known limitation |
+| 2  | ФИО в БД | три колонки `last_name`/`first_name`/`middle_name` | три колонки `last_name`/`first_name`/`middle_name` (миграция 0006) | согласовано (change fix-users-full-name-columns) |
 | 3  | Cookie `reg_pre_auth` на шаге email | устанавливается | не устанавливается (Use Case `send_email_otp` не возвращает `pre_auth_id` в DTO) | known limitation |
 | 4  | `keycloak_sid` в auth_sessions | берётся из Keycloak | генерируется приложением (UUID v7); сессия Keycloak (sid из JWT) не привязана | known limitation |
 | 5  | Rate-limit identifier | email/phone | открытый идентификатор (HMAC_EMAIL/HMAC_PHONE не реализованы) | known limitation |

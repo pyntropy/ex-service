@@ -35,7 +35,9 @@ def sample_user() -> User:
         keycloak_user_id=uuid.uuid4(),
         email="user@example.com",
         phone="+79001234567",
-        full_name="Тестов Тест Тестович",
+        last_name="Тестов",
+        first_name="Тест",
+        middle_name="Тестович",
         status=UserStatus.PENDING_VERIFICATION,
     )
 

@@ -26,7 +26,7 @@ class UserStatus(enum.StrEnum):
 class User(Base):
     """Профиль пользователя ex-service.
 
-    Таблица: users (миграция 0002).
+    Таблица: users (миграция 0002; ФИО в трёх колонках — миграция 0006).
     PK: id (UUID v7, генерируется в приложении).
     Порядок колонок: id → даты → данные → статус.
     """
@@ -73,10 +73,20 @@ class User(Base):
         nullable=False,
         comment="Телефон в E.164 (+79001234567), обязателен",
     )
-    full_name: Mapped[str] = mapped_column(
+    last_name: Mapped[str] = mapped_column(
         Text(),
         nullable=False,
-        comment="ФИО пользователя",
+        comment="Фамилия пользователя",
+    )
+    first_name: Mapped[str] = mapped_column(
+        Text(),
+        nullable=False,
+        comment="Имя пользователя",
+    )
+    middle_name: Mapped[str | None] = mapped_column(
+        Text(),
+        nullable=True,
+        comment="Отчество пользователя (NULL — не указано)",
     )
     status: Mapped[UserStatus] = mapped_column(
         Enum(UserStatus, name="user_status", create_type=False),

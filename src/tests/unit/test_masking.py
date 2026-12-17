@@ -125,8 +125,8 @@ def test_iso_timestamp_not_masked() -> None:
 
 
 def test_pii_fields_count() -> None:
-    """PII_FIELDS содержит ровно 14 имён, SECRET_FIELDS — ровно 6 (D-03/D-04)."""
-    assert len(PII_FIELDS) == 14
+    """PII_FIELDS содержит ровно 16 имён, SECRET_FIELDS — ровно 6 (D-03/D-04)."""
+    assert len(PII_FIELDS) == 16
     assert len(SECRET_FIELDS) == 6
 
 
