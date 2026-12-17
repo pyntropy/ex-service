@@ -11,11 +11,13 @@ from app.infrastructure.keycloak.mock_adapter import MOCK_TOKENS, MockKeycloakAd
 
 
 def test_mock_valid_profile() -> None:
-    """Любой логин/пароль → Ok с фиксированными токенами."""
+    """Любой логин/пароль → Ok с фиксированными токенами (включая sid)."""
     adapter = MockKeycloakAdapter()
     result = asyncio.run(adapter.authenticate("testuser", "testpassword"))
     assert result.is_ok
     assert result.value == MOCK_TOKENS
+    # sid — фиксированный тестовый UUID (для связи auth_sessions с IdP-сессией).
+    assert result.value.sid == "11111111-1111-1111-1111-111111111111"
 
 
 def test_mock_unknown_login() -> None:

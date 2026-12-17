@@ -19,6 +19,7 @@ dependencies = [
     "cryptography>=44.0",
     "argon2-cffi>=23.1.0",
     "aiosmtplib>=4.0",
+    "pyjwt>=2.8",
 ]
 
 [dependency-groups]

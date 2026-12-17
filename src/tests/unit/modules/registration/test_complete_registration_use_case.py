@@ -1,6 +1,7 @@
 """Unit-тесты CompleteRegistrationUseCase: Fake-порты, без БД и без HTTP (правило 13)."""
 
 import asyncio
+import uuid
 
 from app.core.result import Err, Ok, Result
 from app.modules.authz.errors import AuthzError
@@ -203,6 +204,7 @@ MOCK_TOKENS = KeycloakTokens(
     token_type="Bearer",
     expires_in=300,
     refresh_token="mock-refresh-token",
+    sid="11111111-1111-1111-1111-111111111111",
 )
 
 
@@ -276,8 +278,67 @@ def test_complete_registration_success(monkeypatch) -> None:
     assert len(keycloak_admin.set_password_calls) == 1
     assert len(pre_auth.complete_calls) == 1
     assert len(keycloak.calls) == 1
+    # keycloak_sid = claim sid из access_token (не генерируется приложением).
+    # FakeSession.executes хранит values()-словари; auth_sessions — 2-й insert.
+    auth_session_values = uow.session.executes[1]
+    assert auth_session_values["keycloak_sid"] == uuid.UUID(MOCK_TOKENS.sid)
     # UoW закоммичен.
     assert uow.committed
+
+
+def test_complete_registration_sid_missing(monkeypatch) -> None:
+    """sid отсутствует в токенах: Err(ProviderUnavailableError) (fail-closed), БД не пишется."""
+    import app.modules.registration.use_cases.complete_registration as mod
+
+    uow = FakeUnitOfWork()
+    pre_auth = FakePreAuthApi(Ok(_active_session()))
+    keycloak_admin = FakeKeycloakAdminPort()
+    tokens_no_sid = KeycloakTokens(
+        access_token="mock-access-token",
+        token_type="Bearer",
+        expires_in=300,
+        refresh_token="mock-refresh-token",
+        sid=None,
+    )
+    keycloak = FakeKeycloakPort(Ok(tokens_no_sid))
+
+    monkeypatch.setattr(mod, "UnitOfWork", lambda sf: _FakeUnitOfWorkContext(uow))
+    monkeypatch.setattr(mod, "insert", lambda table: _FakeInsert())
+
+    use_case = _use_case(pre_auth, keycloak_admin, keycloak, uow)
+    result = asyncio.run(use_case.execute(_request(), "test-uuid", {}))
+
+    assert result.is_err
+    assert isinstance(result.error, ProviderUnavailableError)
+    # БД не записана (sid отсутствует — fail-closed до транзакции).
+    assert not uow.committed
+
+
+def test_complete_registration_sid_invalid(monkeypatch) -> None:
+    """sid не является UUID: Err(ProviderUnavailableError) (fail-closed)."""
+    import app.modules.registration.use_cases.complete_registration as mod
+
+    uow = FakeUnitOfWork()
+    pre_auth = FakePreAuthApi(Ok(_active_session()))
+    keycloak_admin = FakeKeycloakAdminPort()
+    tokens_bad_sid = KeycloakTokens(
+        access_token="mock-access-token",
+        token_type="Bearer",
+        expires_in=300,
+        refresh_token="mock-refresh-token",
+        sid="not-a-uuid",
+    )
+    keycloak = FakeKeycloakPort(Ok(tokens_bad_sid))
+
+    monkeypatch.setattr(mod, "UnitOfWork", lambda sf: _FakeUnitOfWorkContext(uow))
+    monkeypatch.setattr(mod, "insert", lambda table: _FakeInsert())
+
+    use_case = _use_case(pre_auth, keycloak_admin, keycloak, uow)
+    result = asyncio.run(use_case.execute(_request(), "test-uuid", {}))
+
+    assert result.is_err
+    assert isinstance(result.error, ProviderUnavailableError)
+    assert not uow.committed
 
 
 class _FakeInsert:
@@ -420,7 +481,11 @@ def test_complete_registration_db_failed_compensation_failed(monkeypatch) -> Non
 
 
 def test_complete_registration_auth_failed(monkeypatch) -> None:
-    """Password grant упал: Err(ProviderUnavailableError) после успешной БД."""
+    """Password grant упал: Err(ProviderUnavailableError) до транзакции БД.
+
+    Новый порядок: password grant выполняется ДО UoW (sid нужен для записи
+    auth_sessions), поэтому при Err БД не пишется (uow не коммитится).
+    """
     import app.modules.registration.use_cases.complete_registration as mod
     from app.modules.authz.errors import InvalidCredentials
 
@@ -437,8 +502,8 @@ def test_complete_registration_auth_failed(monkeypatch) -> None:
 
     assert result.is_err
     assert isinstance(result.error, ProviderUnavailableError)
-    # БД записана (users + auth_sessions + outbox), но токены не выданы.
-    assert uow.committed
+    # БД не записана (password grant упал до транзакции).
+    assert not uow.committed
 
 
 def test_complete_registration_missing_pd() -> None:

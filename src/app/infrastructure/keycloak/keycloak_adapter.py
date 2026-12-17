@@ -3,9 +3,13 @@
 Реализует KeycloakPort; выбирается в composition root по AUTH_PROVIDER
 (правило 7: развилка по адаптеру только в main.py). Token endpoint:
 POST {KC_URL}/realms/{KC_REALM}/protocol/openid-connect/token.
+sid извлекается из claim `sid` в access_token (без проверки подписи —
+access_token получен от Keycloak по TLS, sid нужен для связи сессий,
+а не для аутентификации).
 """
 
 import httpx
+import jwt
 import structlog
 from app.core.config import Settings
 from app.core.result import Err, Ok, Result
@@ -15,6 +19,28 @@ from app.modules.authz.ports import KeycloakTokens
 logger = structlog.get_logger()
 
 DEFAULT_TIMEOUT_SECONDS = 5.0
+
+
+def _extract_sid(access_token: str) -> str | None:
+    """Извлекает claim `sid` из JWT access_token.
+
+    Подпись не проверяется (verify_signature=False): access_token получен
+    от Keycloak по TLS, sid нужен для связи с IdP-сессией, а не для
+    аутентификации. Некорректный JWT или отсутствие claim → None.
+
+    Args:
+        access_token: JWT access_token от Keycloak (password grant).
+
+    Returns:
+        Значение claim `sid` (string) или None, если claim отсутствует
+        либо токен не декодируется.
+    """
+    try:
+        claims = jwt.decode(access_token, options={"verify_signature": False})
+    except jwt.PyJWTError:
+        return None
+    sid = claims.get("sid")
+    return sid if isinstance(sid, str) else None
 
 
 class KeycloakAdapter:
@@ -80,6 +106,7 @@ class KeycloakAdapter:
                     token_type=payload.get("token_type", "Bearer"),
                     expires_in=payload["expires_in"],
                     refresh_token=payload.get("refresh_token"),
+                    sid=_extract_sid(payload["access_token"]),
                 )
             )
 

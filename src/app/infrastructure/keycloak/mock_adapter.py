@@ -16,6 +16,7 @@ MOCK_TOKENS = KeycloakTokens(
     token_type="Bearer",
     expires_in=300,
     refresh_token="mock-refresh-token",
+    sid="11111111-1111-1111-1111-111111111111",
 )
 
 

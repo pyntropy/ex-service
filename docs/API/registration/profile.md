@@ -74,20 +74,20 @@
 6. **Создание пользователя в Keycloak (admin API):** Сервис вызывает Keycloak: `POST /users` (username=email, `firstName`, `lastName`, `emailVerified=true`, attributes: `middle_name`, `phone`, `phone_verified`) → `PUT /users/{id}/credentials` (пароль).  
    _Технически: Use Case вызывает `KeycloakAdminPort.create_user()` и `KeycloakAdminPort.set_password()`. Примечание: в mock-адаптере (`AUTH_PROVIDER=mock`) `create_user()` возвращает фиксированный UUID, attributes не сохраняются; боевой адаптер — отдельный change._
 
-7. **Транзакция UoW (Postgres) — единственная запись в БД за всю регистрацию:**
+7. **Получение токенов (password grant):** Сервис вызывает Keycloak password grant для получения access/refresh токенов; claim `sid` из access_token — IdP-сессия Keycloak.  
+   _Технически: Use Case вызывает `KeycloakPort.authenticate(email, password)`; `KeycloakTokens.sid` извлекается из JWT (PyJWT, без проверки подписи). При отсутствии `sid` — `503 provider_unavailable` (fail-closed)._
+
+8. **Транзакция UoW (Postgres) — единственная запись в БД за всю регистрацию:**
    - `INSERT users` (keycloak_user_id, `last_name`, `first_name`, `middle_name`, email, телефон, `status=pending_verification`);
-   - `INSERT auth_sessions` (user_id, device_info, expires_at, `keycloak_sid` — генерируется приложением, см. раздел «Расхождения»);
+   - `INSERT auth_sessions` (user_id, device_info, expires_at, `keycloak_sid` — claim `sid` из access_token Keycloak, шаг 7);
    - `INSERT outbox` (event_type=`UserRegisteredEvent`, payload — user_id, email, device_info, `created_at`, `published_at=NULL`).  
    _Технически: Use Case открывает `async with uow:`, выполняет repository-операции (включая запись события в outbox — в той же транзакции), `uow.commit()`._
 
-8. **Обновление pre_auth (Valkey):** Сервис помечает pre_auth как `completed`.  
+9. **Обновление pre_auth (Valkey):** Сервис помечает pre_auth как `completed`.  
    _Технически: Use Case вызывает `PreAuthPublicApiProtocol.complete_session(pre_auth_id)`._
 
-9. **Асинхронный audit-событие (transactional outbox):** Событие `UserRegisteredEvent` **не публикуется в request-path**. Оно уже записано в таблицу `outbox` в шаге 7 (в той же транзакции с `users`/`auth_sessions` — событие либо фиксируется атомарно с данными, либо не фиксируется вовсе). Фоновый outbox-воркер (Celery) забирает unpublish-нутые события из `outbox` и публикует их в event bus; обработчик аудита (`audit/event_handlers.py`) асинхронно пишет `audit_logs`. При падении события не теряются: воркер повторит публикацию (at-least-once).  
+10. **Асинхронный audit-событие (transactional outbox):** Событие `UserRegisteredEvent` **не публикуется в request-path**. Оно уже записано в таблицу `outbox` в шаге 8 (в той же транзакции с `users`/`auth_sessions` — событие либо фиксируется атомарно с данными, либо не фиксируется вовсе). Фоновый outbox-воркер (Celery) забирает unpublish-нутые события из `outbox` и публикует их в event bus; обработчик аудита (`audit/event_handlers.py`) асинхронно пишет `audit_logs`. При падении события не теряются: воркер повторит публикацию (at-least-once).  
    _Технически: Use Case не трогает event bus; публикацию обеспечивает outbox-воркер по расписанию (см. draft.md §6.3)._
-
-10. **Получение токенов (password grant):** Сервис вызывает Keycloak password grant для получения access/refresh токенов.  
-    _Технически: Use Case вызывает `KeycloakPort.authenticate(email, password)`._
 
 11. **Установка cookie:** Сервер устанавливает HttpOnly cookie `refresh_token` (Secure, SameSite=Strict, Path=/api/v1/authz).  
     _Технически: Use Case возвращает refresh_token; Router устанавливает cookie в ответе._
@@ -238,7 +238,7 @@ Keycloak или Valkey недоступен. Публичные ручки в fa
 | 1  | TTL pre_auth | 10 мин sliding | 10 мин sliding (`SESSION_TTL_SECONDS = 600`, `app/infrastructure/pre_auth/valkey_adapter.py`) | согласовано (change fix-pre-auth-ttl-10min) |
 | 2  | ФИО в БД | три колонки `last_name`/`first_name`/`middle_name` | три колонки `last_name`/`first_name`/`middle_name` (миграция 0006) | согласовано (change fix-users-full-name-columns) |
 | 3  | Cookie `reg_pre_auth` на шаге email | устанавливается | устанавливается (DTO `pre_auth_id` + Set-Cookie в роутере) | согласовано (change fix-registration-email-cookie) |
-| 4  | `keycloak_sid` в auth_sessions | берётся из Keycloak | генерируется приложением (UUID v7); сессия Keycloak (sid из JWT) не привязана | known limitation |
+| 4  | `keycloak_sid` в auth_sessions | берётся из Keycloak | claim `sid` из access_token Keycloak (password grant, PyJWT) | согласовано (change fix-keycloak-sid-from-jwt) |
 | 5  | Rate-limit identifier | email/phone | открытый идентификатор (HMAC_EMAIL/HMAC_PHONE не реализованы) | known limitation |
 | 6  | Keycloak attributes | `middle_name`, `phone`, `phone_verified` в attributes; `emailVerified=true` | mock-адаптер не сохраняет attributes; боевой адаптер — отдельный change | known limitation |
 | 7  | Outbox-воркер (Celery) | публикует события из `outbox` | таблица `outbox` + запись события реализованы; фоновый воркер — отдельный change (вне scope) | known limitation |

@@ -1,9 +1,9 @@
 """Use Case: завершение регистрации — профиль и пароль (1 файл = 1 действие).
 
 Сценарий: извлечение pre_auth из cookie → проверка состояния → валидация
-пароля → создание пользователя Keycloak → транзакция UoW (users + auth_sessions
-+ outbox) → complete_session → password grant. Компенсация при сбое БД:
-delete_user best-effort + fail_session.
+пароля → создание пользователя Keycloak → password grant (токены + sid) →
+транзакция UoW (users + auth_sessions + outbox) → complete_session.
+Компенсация при сбое БД: delete_user best-effort + fail_session.
 """
 
 import uuid
@@ -131,12 +131,30 @@ class CompleteRegistrationUseCase:
             logger.error("keycloak_admin_create_failed", pre_auth_id=pre_auth_id)
             return Err(ProviderUnavailableError())
 
-        # 5. Транзакция UoW: users + auth_sessions + outbox (атомарно).
+        # 5. Получение токенов (password grant) — ДО транзакции БД: keycloak_sid
+        # (claim sid из access_token) нужен для записи auth_sessions.
+        auth_result = await self._keycloak.authenticate(email, input.password)
+        if auth_result.is_err:
+            logger.error("registration_auth_failed", pre_auth_id=pre_auth_id)
+            return Err(ProviderUnavailableError())
+
+        tokens = auth_result.value
+        # sid из Keycloak — связь auth_sessions с IdP-сессией; fail-closed.
+        if tokens.sid is None:
+            logger.error("keycloak_sid_missing", pre_auth_id=pre_auth_id)
+            return Err(ProviderUnavailableError())
+
+        try:
+            keycloak_sid = uuid.UUID(tokens.sid)
+        except ValueError:
+            logger.error("keycloak_sid_invalid", pre_auth_id=pre_auth_id)
+            return Err(ProviderUnavailableError())
+
+        # 6. Транзакция UoW: users + auth_sessions + outbox (атомарно).
         # Событие UserRegisteredEvent — только после commit (transactional outbox).
         try:
             async with UnitOfWork(self._session_factory) as uow:
                 user_id = uuid6.uuid7()
-                keycloak_sid = uuid6.uuid7()
                 now = datetime.now(UTC)
 
                 user_values = {
@@ -182,19 +200,12 @@ class CompleteRegistrationUseCase:
             await self._compensate(keycloak_user_id, pre_auth_id)
             return Err(InternalError())
 
-        # 6. Обновление pre_auth (completed).
+        # 7. Обновление pre_auth (completed).
         complete_result = await self._pre_auth.complete_session(pre_auth_id)
         if complete_result.is_err:
             logger.warning("pre_auth_complete_failed", pre_auth_id=pre_auth_id)
             # Сессия не критична для ответа — пользователь уже создан.
 
-        # 7. Получение токенов (password grant).
-        auth_result = await self._keycloak.authenticate(email, input.password)
-        if auth_result.is_err:
-            logger.error("registration_auth_failed", pre_auth_id=pre_auth_id)
-            return Err(ProviderUnavailableError())
-
-        tokens = auth_result.value
         refresh_token = tokens.refresh_token
 
         logger.info("registration_completed", pre_auth_id=pre_auth_id, user_id=str(user_id))

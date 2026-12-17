@@ -15,6 +15,14 @@ TOKENS_JSON = {
     "token_type": "Bearer",
 }
 
+# JWT с claim sid (для тестов извлечения sid; подпись не проверяется).
+_JWT_WITH_SID = (
+    "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0."
+    "eyJzdWIiOiJ1c2VyLTEiLCJzaWQiOiIxMjM0NTY3OC1hYmNkLTExZTktODkwMS0xMjM0NTY3ODkwMTIifQ."
+    ""
+)
+_JWT_WITHOUT_SID = "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiJ1c2VyLTEifQ."
+
 
 def _settings() -> Settings:
     """Settings с дефолтами KC_* (обязательные env выставляет conftest)."""
@@ -37,6 +45,33 @@ def test_authenticate_success() -> None:
     assert tokens.token_type == "Bearer"
     assert tokens.expires_in == 300
     assert tokens.refresh_token == "kc-refresh"
+
+
+def test_authenticate_extracts_sid_from_jwt() -> None:
+    """sid извлекается из claim `sid` в access_token (JWT)."""
+    payload = {**TOKENS_JSON, "access_token": _JWT_WITH_SID}
+    adapter = _adapter(lambda request: httpx.Response(200, json=payload))
+    result = asyncio.run(adapter.authenticate("user", "pass"))
+    assert result.is_ok
+    assert result.value.sid == "12345678-abcd-11e9-8901-123456789012"
+
+
+def test_authenticate_sid_missing_returns_none() -> None:
+    """JWT без claim sid → tokens.sid = None (Use Case обработает fail-closed)."""
+    payload = {**TOKENS_JSON, "access_token": _JWT_WITHOUT_SID}
+    adapter = _adapter(lambda request: httpx.Response(200, json=payload))
+    result = asyncio.run(adapter.authenticate("user", "pass"))
+    assert result.is_ok
+    assert result.value.sid is None
+
+
+def test_authenticate_invalid_jwt_sid_none() -> None:
+    """Некорректный JWT → tokens.sid = None (защита от мусора в claim)."""
+    payload = {**TOKENS_JSON, "access_token": "not-a-jwt"}
+    adapter = _adapter(lambda request: httpx.Response(200, json=payload))
+    result = asyncio.run(adapter.authenticate("user", "pass"))
+    assert result.is_ok
+    assert result.value.sid is None
 
 
 def test_authenticate_sends_password_grant_form() -> None:

@@ -19,6 +19,12 @@ class KeycloakTokens:
     token_type: str
     expires_in: int
     refresh_token: str | None
+    sid: str | None = None
+    """claim `sid` из access_token (IdP-сессия Keycloak); None если claim отсутствует.
+
+    Используется внутренними потребителями (registration) для связи auth_sessions
+    с IdP-сессией; клиенту (authz/login) sid не возвращается.
+    """
 
 
 class KeycloakPort(Protocol):
