@@ -5,7 +5,7 @@
 | Свойство     | Значение                                                              |
 | ------------ | --------------------------------------------------------------------- |
 | Название     | `Подтвердить SMS-OTP`                                                 |
-| Назначение   | Четвёртый шаг регистрации: проверка SMS-OTP из cookie pre_auth, переход к шагу `profile`. |
+| Назначение   | Четвёртый шаг регистрации: проверка SMS-OTP-кода, переданного в теле запроса, по OTP-записи pre_auth-сессии (identified по cookie `reg_pre_auth`). При успехе — переход к шагу `profile`. |
 | HTTP-метод   | `POST`                                                                |
 | Путь         | `/api/v1/registration/phone/verify`                                   |
 | Content-type | `application/json`                                                    |
@@ -46,7 +46,7 @@
 
 ### Обработка запроса
 
-1. **Извлечение pre_auth из cookie:** Сервис читает cookie `reg_pre_auth`, находит запись `pre_auth:{pre_auth_id}` в Valkey.  
+1. **Извлечение pre_auth из cookie:** Сервис читает cookie `reg_pre_auth` (в ней только `pre_auth_id` — OTP-код передаётся в теле запроса), находит запись `pre_auth:{pre_auth_id}` в Valkey.  
    _Технически: Use Case вызывает `PreAuthPublicApiProtocol.get_session(pre_auth_id)`._
 
 2. **Проверка состояния pre_auth:** 
@@ -54,27 +54,30 @@
    - `step=phone` — иначе `409 invalid_step` (телефон ещё не запрошен или уже подтверждён).  
    _Технически: Use Case проверяет `session.status == "active"` и `session.step == "phone"`._
 
-3. **Проверка OTP:** Сервис проверяет запись `otp:{pre_auth_id}:phone` в Valkey: TTL не истёк, `attempts < max_attempts` (5).  
+3. **Rate limit попыток проверки (Valkey):** Проверка лимита проверок кода с IP: ≤ 10 попыток verify/час на IP. Превышение → `429 rate_limited` — отсекает перебор кодов до дорогих операций.  
+   _Технически: Use Case вызывает `RateLimitPort.check("ip:otp_verify", ip)`. ⚠ Счётчик `ip:otp_verify` требуется добавить в справочник ключей draft.md §2.3 (сейчас там описаны только счётчики отправки)._
+
+4. **Проверка OTP:** Сервис проверяет запись `otp:{pre_auth_id}:phone` в Valkey: TTL не истёк, `attempts < max_attempts` (5). Лимит попыток на один код — вторая линия защиты от перебора (6-значный код × 5 попыток × TTL 5 мин = перебор бесперспективен).  
    _Технически: Use Case вызывает `OtpPort.verify_otp(pre_auth_id, channel="phone", code=code)`._
 
-4. **Проверка кода (argon2id verify):** Сервис проверяет OTP-код по хешу в Valkey (constant-time).  
+5. **Проверка кода (argon2id verify):** Сервис проверяет OTP-код по хешу в Valkey (constant-time).  
    _Технически: Use Case вызывает `OtpPort.verify_otp()`, который проверяет argon2id хеш._
 
-5. **Обработка результата проверки OTP:**
+6. **Обработка результата проверки OTP:**
    
-   5.1. **Код неверный:** `attempts++`, лог в Loki; если `attempts >= max_attempts` — код «мёртв», нужен resend (шаг 3). Возврат `401 invalid_otp` или `429 otp_attempts_exceeded`.  
+   6.1. **Код неверный:** `attempts++`, лог в Loki; если `attempts >= max_attempts` — код «мёртв», нужен resend (шаг 3). Возврат `401 invalid_otp` или `429 otp_attempts_exceeded`.  
    _Технически: Use Case логирует событие `registration_otp_failed` и возвращает `Err`._
    
-   5.2. **Код истёк (TTL 5 мин):** Возврат `410 otp_expired`.  
+   6.2. **Код истёк (TTL 5 мин):** Возврат `410 otp_expired`.  
    _Технически: Use Case возвращает `Err(OtpExpired)`._
    
-   5.3. **Код верный:** Ключ `otp:{pre_auth_id}:phone` удаляется из Valkey (код больше не нужен). Переход к обновлению pre_auth.  
+   6.3. **Код верный:** Ключ `otp:{pre_auth_id}:phone` удаляется из Valkey (код больше не нужен). Переход к обновлению pre_auth.  
    _Технически: Use Case вызывает `OtpPort.verify_otp()` (успех), затем `PreAuthPublicApiProtocol.step_session()`._
 
-6. **Обновление pre_auth (Valkey):** Сервис обновляет запись: `phone_verified=true`, `step=phone_verified`, sliding TTL.  
+7. **Обновление pre_auth (Valkey):** Сервис обновляет запись: `phone_verified=true`, `step=phone_verified`, sliding TTL.  
    _Технически: Use Case вызывает `PreAuthPublicApiProtocol.step_session(pre_auth_id, step="phone_verified", phone_verified=True)`._
 
-7. **Формирование ответа:** Сервер возвращает `200` с телом `{ "step": "profile" }`.  
+8. **Формирование ответа:** Сервер возвращает `200` с телом `{ "step": "profile" }`.  
    _Технически: Use Case возвращает `Ok({"step": "profile"})`; Router формирует `RegistrationPhoneVerifyResponse`._
 
 ## Параметры ответа
@@ -106,6 +109,7 @@
 | 403      | Forbidden               | `flow_expired`           | Сессия регистрации истекла           | Отсутствуют                           |
 | 409      | Conflict                | `invalid_step`           | Недопустимый шаг регистрации         | Отсутствуют                           |
 | 410      | Gone                    | `otp_expired`            | Срок действия OTP-кода истёк         | Отсутствуют                           |
+| 429      | Too Many Requests       | `rate_limited`           | Превышен лимит запросов              | Отсутствуют                           |
 | 429      | Too Many Requests       | `otp_attempts_exceeded`  | Превышен лимит попыток OTP           | Отсутствуют                           |
 | 500      | Internal Server Error   | `internal_error`         | Внутренняя ошибка сервиса            | Отсутствуют                           |
 
@@ -134,6 +138,20 @@ Pre_auth-сессия истекла (TTL 30 мин sliding) или заверш
 ### 410 — `otp_expired`
 
 OTP-код истёк (TTL 5 мин жёсткий). Требуется resend (шаг 3).
+
+### 429 — `rate_limited`
+
+Превышен лимит попыток проверки кода с IP (≤ 10 verify-запросов/час на IP). Отсекает перебор кодов до дорогих операций.
+
+```json
+{
+  "error": {
+    "code": "rate_limited",
+    "message": "Превышен лимит запросов. Попробуйте позже.",
+    "request_id": "req_8f92k1"
+  }
+}
+```
 
 ### 429 — `otp_attempts_exceeded`
 

@@ -54,7 +54,7 @@
 
 ### Обработка запроса
 
-1. **Извлечение pre_auth из cookie:** Сервис читает cookie `reg_pre_auth`, находит запись `pre_auth:{pre_auth_id}` в Valkey.  
+1. **Извлечение pre_auth из cookie:** Сервис читает cookie `reg_pre_auth` (в ней только `pre_auth_id`; личные данные и код — не в cookie), находит запись `pre_auth:{pre_auth_id}` в Valkey.  
    _Технически: Use Case вызывает `PreAuthPublicApiProtocol.get_session(pre_auth_id)`._
 
 2. **Проверка состояния pre_auth:** 
