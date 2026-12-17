@@ -48,7 +48,7 @@ last_mapped_at: 2026-12-09
   (pycodestyle, pyflakes, isort, pyupgrade, bugbear).
 - Команда (из `src/`): `uv run ruff check app tests` (проходит — "All checks passed!").
 - `.importlinter` (контракты границ модулей) — в спеках заявлен, но файла ещё нет;
-  см. `CONCERNS.md`/план фаз. Добавь его при первом новом модуле.
+  см. `concerns.md`/план фаз. Добавь его при первом новом модуле.
 
 ## Import Organization
 

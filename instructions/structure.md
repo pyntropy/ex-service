@@ -54,7 +54,7 @@ ex-service/
 
 **`instructions/`:**
 - Purpose: инструкции агента (подключены в `opencode.json`).
-- Contains: `architecture.md` (норматив), `codebase-architecture.md`, `STRUCTURE.md`, `CONVENTIONS.md`, `STACK.md`, `TESTING.md`, `INTEGRATIONS.md`, `CONCERNS.md` (карта состояния кодовой базы).
+- Contains: `architecture.md` (норматив), `codebase-architecture.md`, `structure.md`, `conventions.md`, `stack.md`, `testing.md`, `integrations.md`, `concerns.md` (карта состояния кодовой базы).
 
 ## Key File Locations
 

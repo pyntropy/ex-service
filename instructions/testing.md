@@ -132,7 +132,7 @@ cd src && uv run pytest --cov=app   # потребует добавить pytest
 **Architecture Tests:**
 - `tests/test_architecture.py` — запускает `lint-imports` (import-linter)
   как обычный тест; CI падает при нарушении границ. Файл и `.importlinter`
-  появятся при первом новом модуле (см. `CONCERNS.md`).
+  появятся при первом новом модуле (см. `concerns.md`).
 
 **E2E Tests:**
 - Not used. Дымовой `test_health.py` — фактически integration- smoke
