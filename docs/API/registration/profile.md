@@ -174,18 +174,58 @@
 
 ### 403 — `flow_expired`
 
-Pre_auth-сессия истекла (TTL 10 мин sliding) или завершена.
+Pre_auth-сессия истекла (TTL 10 мин sliding) или завершена. Пользователь должен начать регистрацию заново.
+
+```json
+{
+  "error": {
+    "code": "flow_expired",
+    "message": "Сессия регистрации истекла. Начните регистрацию заново.",
+    "request_id": "req_8f92k1"
+  }
+}
+```
 
 ### 409 — `invalid_step`
 
 Пользователь пытается завершить регистрацию на неверном шаге (email или телефон ещё не подтверждены).
 
+```json
+{
+  "error": {
+    "code": "invalid_step",
+    "message": "Недопустимый шаг регистрации. Сначала подтвердите email и телефон.",
+    "request_id": "req_8f92k1"
+  }
+}
+```
+
 ### 503 — `provider_unavailable`
 
-Keycloak или Valkey недоступен.
+Keycloak или Valkey недоступен. Публичные ручки в fail-closed (решение Q15).
+
+```json
+{
+  "error": {
+    "code": "provider_unavailable",
+    "message": "Сервис временно недоступен. Попробуйте позже.",
+    "request_id": "req_8f92k1"
+  }
+}
+```
 
 ### 500 — `internal_error`
 
 Ошибка при создании пользователя в Keycloak или записи в БД. Если БД упала — компенсация: удаление пользователя Keycloak (best-effort).
+
+```json
+{
+  "error": {
+    "code": "internal_error",
+    "message": "Внутренняя ошибка сервиса. Попробуйте позже.",
+    "request_id": "req_8f92k1"
+  }
+}
+```
 
 

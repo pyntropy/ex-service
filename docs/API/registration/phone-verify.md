@@ -129,15 +129,45 @@
 
 ### 403 — `flow_expired`
 
-Pre_auth-сессия истекла (TTL 10 мин sliding) или завершена.
+Pre_auth-сессия истекла (TTL 10 мин sliding) или завершена. Пользователь должен начать регистрацию заново.
+
+```json
+{
+  "error": {
+    "code": "flow_expired",
+    "message": "Сессия регистрации истекла. Начните регистрацию заново.",
+    "request_id": "req_8f92k1"
+  }
+}
+```
 
 ### 409 — `invalid_step`
 
 Пользователь пытается подтвердить OTP на неверном шаге (телефон ещё не запрошен).
 
+```json
+{
+  "error": {
+    "code": "invalid_step",
+    "message": "Недопустимый шаг регистрации. Сначала запросите SMS-код.",
+    "request_id": "req_8f92k1"
+  }
+}
+```
+
 ### 410 — `otp_expired`
 
 OTP-код истёк (TTL 5 мин жёсткий). Требуется resend (шаг 3).
+
+```json
+{
+  "error": {
+    "code": "otp_expired",
+    "message": "Срок действия OTP-кода истёк. Запросите новый код.",
+    "request_id": "req_8f92k1"
+  }
+}
+```
 
 ### 429 — `rate_limited`
 
@@ -153,8 +183,28 @@ OTP-код истёк (TTL 5 мин жёсткий). Требуется resend (
 }
 ```
 
+```json
+{
+  "error": {
+    "code": "rate_limited",
+    "message": "Превышен лимит запросов. Попробуйте позже.",
+    "request_id": "req_8f92k1"
+  }
+}
+```
+
 ### 429 — `otp_attempts_exceeded`
 
 Исчерпан лимит попыток проверки OTP (5 попыток). Код «мёртв», нужен resend.
+
+```json
+{
+  "error": {
+    "code": "otp_attempts_exceeded",
+    "message": "Превышен лимит попыток. Запросите новый OTP-код.",
+    "request_id": "req_8f92k1"
+  }
+}
+```
 
 
