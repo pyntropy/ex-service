@@ -19,6 +19,7 @@ modules =
     app.modules.identity
     app.modules.otp
     app.modules.pre_auth
+    app.modules.rate_limit
 
 [importlinter:contract:forbidden-pre-auth-internals]
 name = pre_auth: приватные файлы не импортируются извне
@@ -28,6 +29,7 @@ source_modules =
     app.modules.authz
     app.modules.identity
     app.modules.otp
+    app.modules.rate_limit
 forbidden_modules =
     app.modules.pre_auth.repository
     app.modules.pre_auth.use_cases
@@ -43,6 +45,7 @@ source_modules =
     app.modules.identity
     app.modules.pre_auth
     app.modules.otp
+    app.modules.rate_limit
 forbidden_modules =
     app.modules.authz.use_cases
     app.modules.authz.ports
@@ -55,8 +58,23 @@ source_modules =
     app.modules.authz
     app.modules.identity
     app.modules.pre_auth
+    app.modules.rate_limit
 forbidden_modules =
     app.modules.otp.repository
     app.modules.otp.use_cases
     app.modules.otp.ports
     app.modules.otp.code
+
+[importlinter:contract:forbidden-rate-limit-internals]
+name = rate_limit: приватные файлы не импортируются извне
+type = forbidden
+source_modules =
+    app.modules.audit
+    app.modules.authz
+    app.modules.identity
+    app.modules.otp
+    app.modules.pre_auth
+forbidden_modules =
+    app.modules.rate_limit.repository
+    app.modules.rate_limit.use_cases
+    app.modules.rate_limit.ports

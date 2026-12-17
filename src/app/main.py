@@ -26,11 +26,17 @@ from app.infrastructure.otp.mock_sms_adapter import MockSmsAdapter
 from app.infrastructure.otp.valkey_adapter import ValkeyOtpAdapter
 from app.infrastructure.pre_auth.mock_adapter import MockPreAuthAdapter
 from app.infrastructure.pre_auth.valkey_adapter import ValkeyPreAuthAdapter
+from app.infrastructure.rate_limit.mock_adapter import MockRateLimitAdapter
+from app.infrastructure.rate_limit.valkey_adapter import ValkeyRateLimitAdapter
 from app.modules.authz.ports import KeycloakPort
 from app.modules.authz.public_api import AuthzPublicApiProtocol, create_authz_public_api
 from app.modules.otp.ports import OtpPort
 from app.modules.otp.public_api import OtpPublicApiProtocol, create_otp_public_api
 from app.modules.pre_auth.public_api import PreAuthPublicApiProtocol, create_pre_auth_public_api
+from app.modules.rate_limit.public_api import (
+    RateLimitPublicApiProtocol,
+    create_rate_limit_public_api,
+)
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
@@ -94,7 +100,12 @@ def discover_routers(app: FastAPI, module_names: list[str]) -> None:
 
 def wire_contracts(
     settings: Settings,
-) -> tuple[KeycloakAdapter | None, ValkeyPreAuthAdapter | None, ValkeyOtpAdapter | None]:
+) -> tuple[
+    KeycloakAdapter | None,
+    ValkeyPreAuthAdapter | None,
+    ValkeyOtpAdapter | None,
+    ValkeyRateLimitAdapter | None,
+]:
     """Composition root: адаптеры по AUTH_PROVIDER и регистрация контрактов (D-4).
 
     Развилка по типу адаптера выполняется только здесь (правило 7).
@@ -104,9 +115,10 @@ def wire_contracts(
 
     Returns:
         tuple[KeycloakAdapter | None, ValkeyPreAuthAdapter | None,
-        ValkeyOtpAdapter | None]: (боевой Keycloak, боевой Valkey pre_auth,
-        боевой Valkey OTP) — ресурсы, подлежащие закрытию при остановке;
-        mock-адаптеры возвращают None (без ресурсов).
+        ValkeyOtpAdapter | None, ValkeyRateLimitAdapter | None]: (боевой
+        Keycloak, боевой Valkey pre_auth, боевой Valkey OTP, боевой Valkey
+        rate-limit) — ресурсы, подлежащие закрытию при остановке; mock-адаптеры
+        возвращают None (без ресурсов).
     """
     http_closer: KeycloakAdapter | None = None
     keycloak: KeycloakPort
@@ -145,8 +157,24 @@ def wire_contracts(
         OtpPublicApiProtocol, create_otp_public_api(otp_port, MockSmsAdapter())
     )
 
+    # rate_limit: Valkey — единственное хранилище счётчиков (A8); mock только
+    # в тестах. Valkey-клиент закрывается при остановке.
+    rate_limit_valkey_closer: ValkeyRateLimitAdapter | None = None
+    if settings.auth_provider == "keycloak":
+        rate_limit_client = valkey.Valkey.from_url(
+            settings.valkey_url.get_secret_value(),
+            decode_responses=True,
+        )
+        rate_limit_port = ValkeyRateLimitAdapter(rate_limit_client)
+        rate_limit_valkey_closer = rate_limit_port
+    else:
+        rate_limit_port = MockRateLimitAdapter()
+    module_registry.register_contract(
+        RateLimitPublicApiProtocol, create_rate_limit_public_api(rate_limit_port)
+    )
+
     logger.info("contracts_wired", auth_provider=settings.auth_provider)
-    return http_closer, valkey_closer, otp_valkey_closer
+    return http_closer, valkey_closer, otp_valkey_closer, rate_limit_valkey_closer
 
 
 @asynccontextmanager
@@ -165,7 +193,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     logger.info("app_startup", env=settings.app_env, log_format=settings.log_format)
 
     discover_routers(app, discover_modules())
-    http_closer, valkey_closer, otp_valkey_closer = wire_contracts(settings)
+    (
+        http_closer,
+        valkey_closer,
+        otp_valkey_closer,
+        rate_limit_valkey_closer,
+    ) = wire_contracts(settings)
     try:
         yield
     finally:
@@ -175,6 +208,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             await valkey_closer.close()
         if otp_valkey_closer is not None:
             await otp_valkey_closer.close()
+        if rate_limit_valkey_closer is not None:
+            await rate_limit_valkey_closer.close()
 
     logger.info("app_shutdown")
 
