@@ -4,8 +4,8 @@
 остальное — Err(InvalidCredentials). Выбирается по AUTH_PROVIDER=mock.
 """
 
-from app.core.result import Err, Ok, Result
-from app.modules.authz.errors import AuthzError, InvalidCredentials
+from app.core.result import Ok, Result
+from app.modules.authz.errors import AuthzError
 from app.modules.authz.ports import KeycloakTokens
 
 MOCK_LOGIN = "testuser"
@@ -33,15 +33,17 @@ class MockKeycloakAdapter:
         self._password = password
 
     async def authenticate(self, login: str, password: str) -> Result[KeycloakTokens, AuthzError]:
-        """Сверяет учётные данные с фиксированным профилем.
+        """Принимает любые учётные данные — заглушка для тестов регистрации.
+
+        Для registration/profile password grant вызывается сразу после создания
+        пользователя, поэтому mock принимает любую пару логин/пароль
+        (в отличие от authz, где проверяется фиксированный профиль).
 
         Args:
-            login: логин пользователя.
-            password: пароль пользователя.
+            login: логин пользователя (игнорируется).
+            password: пароль пользователя (игнорируется).
 
         Returns:
-            Ok(MOCK_TOKENS) для валидного профиля, иначе Err(InvalidCredentials).
+            Ok(MOCK_TOKENS) — всегда успешный вход (mock-режим).
         """
-        if login == self._login and password == self._password:
-            return Ok(MOCK_TOKENS)
-        return Err(InvalidCredentials())
+        return Ok(MOCK_TOKENS)

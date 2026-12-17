@@ -12,6 +12,7 @@ create_registration_public_api() в composition root (main.py): модуль н�
 from typing import Protocol, runtime_checkable
 
 from app.core.result import Result
+from app.modules.authz.ports import KeycloakPort
 from app.modules.otp.public_api import OtpPublicApiProtocol
 from app.modules.pre_auth.public_api import PreAuthPublicApiProtocol
 from app.modules.rate_limit.public_api import RateLimitPublicApiProtocol
@@ -21,15 +22,21 @@ from app.modules.registration.schemas import (
     EmailRequest,
     OtpCodeRequest,
     PhoneRequest,
+    ProfileRequest,
     RegistrationEmailResponse,
     RegistrationEmailVerifyResponse,
     RegistrationPhoneResponse,
     RegistrationPhoneVerifyResponse,
 )
+from app.modules.registration.use_cases.complete_registration import (
+    CompleteRegistrationResult,
+    CompleteRegistrationUseCase,
+)
 from app.modules.registration.use_cases.send_email_otp import SendEmailOtpUseCase
 from app.modules.registration.use_cases.send_phone_otp import SendPhoneOtpUseCase
 from app.modules.registration.use_cases.verify_email_otp import VerifyEmailOtpUseCase
 from app.modules.registration.use_cases.verify_phone_otp import VerifyPhoneOtpUseCase
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 
 @runtime_checkable
@@ -95,6 +102,22 @@ class RegistrationPublicApiProtocol(Protocol):
         """
         ...
 
+    async def complete_registration(
+        self, input: ProfileRequest, pre_auth_id: str, device_info: dict
+    ) -> Result[CompleteRegistrationResult, RegistrationError]:
+        """Завершает регистрацию: профиль и пароль.
+
+        Args:
+            input: ФИО и пароль пользователя.
+            pre_auth_id: идентификатор pre_auth-сессии (из cookie).
+            device_info: информация об устройстве (user_agent, ip_address).
+
+        Returns:
+            Ok(CompleteRegistrationResult) при успехе (профиль + refresh_token);
+            Err с доменной ошибкой.
+        """
+        ...
+
 
 class RegistrationPublicApi:
     """Реализация RegistrationPublicApiProtocol: делегирует Use Cases."""
@@ -105,6 +128,7 @@ class RegistrationPublicApi:
         verify_email_otp_use_case: VerifyEmailOtpUseCase,
         send_phone_otp_use_case: SendPhoneOtpUseCase,
         verify_phone_otp_use_case: VerifyPhoneOtpUseCase,
+        complete_registration_use_case: CompleteRegistrationUseCase,
     ) -> None:
         """Сохраняет Use Cases (инжект через конструктор, D-4).
 
@@ -113,11 +137,13 @@ class RegistrationPublicApi:
             verify_email_otp_use_case: сценарий подтверждения email-OTP.
             send_phone_otp_use_case: сценарий запроса SMS-OTP на телефон.
             verify_phone_otp_use_case: сценарий подтверждения SMS-OTP.
+            complete_registration_use_case: сценарий завершения регистрации.
         """
         self._send_email_otp_use_case = send_email_otp_use_case
         self._verify_email_otp_use_case = verify_email_otp_use_case
         self._send_phone_otp_use_case = send_phone_otp_use_case
         self._verify_phone_otp_use_case = verify_phone_otp_use_case
+        self._complete_registration_use_case = complete_registration_use_case
 
     async def send_email_otp(
         self, input: EmailRequest, ip: str, user_agent: str
@@ -178,12 +204,29 @@ class RegistrationPublicApi:
         """
         return await self._verify_phone_otp_use_case.execute(input, pre_auth_id, ip)
 
+    async def complete_registration(
+        self, input: ProfileRequest, pre_auth_id: str, device_info: dict
+    ) -> Result[CompleteRegistrationResult, RegistrationError]:
+        """Завершает регистрацию (делегирование Use Case).
+
+        Args:
+            input: ФИО и пароль пользователя.
+            pre_auth_id: идентификатор pre_auth-сессии.
+            device_info: информация об устройстве.
+
+        Returns:
+            Ok(CompleteRegistrationResult) либо Err с доменной ошибкой.
+        """
+        return await self._complete_registration_use_case.execute(input, pre_auth_id, device_info)
+
 
 def create_registration_public_api(
     rate_limit: RateLimitPublicApiProtocol,
     keycloak_admin: KeycloakAdminPort,
     pre_auth: PreAuthPublicApiProtocol,
     otp: OtpPublicApiProtocol,
+    keycloak: KeycloakPort,
+    session_factory: async_sessionmaker[AsyncSession],
 ) -> RegistrationPublicApi:
     """Фабрика для composition root: собирает Use Cases с инжектом портов.
 
@@ -192,6 +235,8 @@ def create_registration_public_api(
         keycloak_admin: порт Keycloak Admin API.
         pre_auth: публичный API модуля pre_auth.
         otp: публичный API модуля otp.
+        keycloak: порт IdP (password grant для завершения регистрации).
+        session_factory: фабрика AsyncSession для UnitOfWork.
 
     Returns:
         RegistrationPublicApi: готовый к регистрации в ModuleRegistry экземпляр.
@@ -201,4 +246,5 @@ def create_registration_public_api(
         VerifyEmailOtpUseCase(rate_limit, pre_auth, otp),
         SendPhoneOtpUseCase(rate_limit, keycloak_admin, pre_auth, otp),
         VerifyPhoneOtpUseCase(rate_limit, pre_auth, otp),
+        CompleteRegistrationUseCase(pre_auth, keycloak_admin, keycloak, session_factory),
     )

@@ -66,3 +66,20 @@ class OtpAttemptsExceeded(RegistrationError):
 
     code = "otp_attempts_exceeded"
     message = "Превышен лимит попыток OTP"
+
+
+class WeakPasswordError(RegistrationError):
+    """Слабый пароль или пароли не совпадают."""
+
+    code = "weak_password"
+    message = (
+        "Пароль должен содержать минимум 12 символов, "
+        "цифру, заглавную и строчную буквы, спецсимвол."
+    )
+
+
+class InternalError(RegistrationError):
+    """Внутренняя ошибка (БД упала после создания пользователя в Keycloak)."""
+
+    code = "internal_error"
+    message = "Внутренняя ошибка сервиса. Попробуйте позже."

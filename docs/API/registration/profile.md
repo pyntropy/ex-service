@@ -26,8 +26,8 @@
 
 | Объект       | Свойство        | Тип    | Обязательный | Описание                                      |
 | ------------- | --------------- | ------ | ------------ | --------------------------------------------- |
-| —             | last_name       | string | Да           | Фамилия (только буквы/дефисы/пробелы, ≤ 128) |
-| —             | first_name      | string | Да           | Имя (только буквы/дефисы/пробелы, ≤ 128)     |
+| —       | last_name       | string | Да           | Фамилия (только буквы/дефисы/пробелы, ≤ 128; хранится в БД в unified-колонке `users.full_name`) |
+| —       | first_name      | string | Да           | Имя (только буквы/дефисы/пробелы, ≤ 128; хранится в БД в unified-колонке `users.full_name`)     |
 | —             | middle_name     | string | Нет          | Отчество (опционально, ≤ 128)                |
 | —             | password        | string | Да           | Пароль (≥ 12 символов, complexity)           |
 | —             | password_confirm| string | Да           | Подтверждение пароля (должно совпадать)      |
@@ -65,18 +65,18 @@
 3. **Валидация ФИО:** Проверка каждого поля: только буквы/дефисы/пробелы, ≤ 128 символов, без цифр; суммарная длина ≤ 256.  
    _Технически: Use Case вызывает валидатор ФИО (regex + длина)._
 
-4. **Валидация пароля:** Проверка: ≥ 12 и ≤ 128 символов; complexity (цифра + заглавная + строчная + спецсимвол); `password == password_confirm`. Провал → `400 weak_password`.  
-   _Технически: Use Case вызывает валидатор пароля (regex + complexity)._
+4. **Валидация пароля:** Проверка: `password == password_confirm`. Провал → `400 weak_password`. Формат пароля (≥ 12 символов) проверяется Pydantic-схемой `ProfileRequest` (min_length=12, max_length=128) до входа в Use Case. Примечание: complexity-проверка (цифра + заглавная + строчная + спецсимвол) в текущей реализации не выполняется (см. раздел «Расхождения»).  
+   _Технически: Use Case сравнивает `input.password == input.password_confirm`._
 
 5. **Расшифровка ПДн из pre_auth:** Сервис читает `email_enc` и `phone_enc` из Valkey, расшифровывает (Fernet, ключ из env).  
    _Технически: Use Case вызывает `PreAuthPublicApiProtocol.get_session()`, затем decrypt email/phone._
 
 6. **Создание пользователя в Keycloak (admin API):** Сервис вызывает Keycloak: `POST /users` (username=email, `firstName`, `lastName`, `emailVerified=true`, attributes: `middle_name`, `phone`, `phone_verified`) → `PUT /users/{id}/credentials` (пароль).  
-   _Технически: Use Case вызывает `KeycloakAdminPort.create_user()` и `KeycloakAdminPort.set_password()`._
+   _Технически: Use Case вызывает `KeycloakAdminPort.create_user()` и `KeycloakAdminPort.set_password()`. Примечание: в mock-адаптере (`AUTH_PROVIDER=mock`) `create_user()` возвращает фиксированный UUID, attributes не сохраняются; боевой адаптер — отдельный change._
 
 7. **Транзакция UoW (Postgres) — единственная запись в БД за всю регистрацию:**
-   - `INSERT users` (keycloak_user_id, `last_name`, `first_name`, `middle_name`, email, телефон, `status=pending_verification`);
-   - `INSERT auth_sessions` (user_id, device_info, expires_at, `keycloak_sid`);
+   - `INSERT users` (keycloak_user_id, `full_name` — unified-колонка «Фамилия Имя», email, телефон, `status=pending_verification`);
+   - `INSERT auth_sessions` (user_id, device_info, expires_at, `keycloak_sid` — генерируется приложением, см. раздел «Расхождения»);
    - `INSERT outbox` (event_type=`UserRegisteredEvent`, payload — user_id, email, device_info, `created_at`, `published_at=NULL`).  
    _Технически: Use Case открывает `async with uow:`, выполняет repository-операции (включая запись события в outbox — в той же транзакции), `uow.commit()`._
 
@@ -153,11 +153,11 @@
 | Код HTTP | Название HTTP-статуса   | error.code             | message                              | details                               |
 | -------- | ----------------------- | ---------------------- | ------------------------------------ | ------------------------------------- |
 | 422      | Unprocessable Entity    | `validation_error`     | Некорректные данные в запросе        | Массив: field, code, message, meta    |
-| 400      | Bad Request             | `weak_password`        | Слабый пароль                        | Отсутствуют                           |
+| 400      | Bad Request             | `weak_password`        | Пароль должен содержать минимум 12 символов, цифру, заглавную и строчную буквы, спецсимвол. | Отсутствуют                           |
 | 403      | Forbidden               | `flow_expired`         | Сессия регистрации истекла           | Отсутствуют                           |
 | 409      | Conflict                | `invalid_step`         | Недопустимый шаг регистрации         | Отсутствуют                           |
 | 503      | Service Unavailable     | `provider_unavailable` | Сервис временно недоступен           | Отсутствуют                           |
-| 500      | Internal Server Error   | `internal_error`       | Внутренняя ошибка сервиса            | Отсутствуют                           |
+| 500      | Internal Server Error   | `internal_error`       | Внутренняя ошибка сервиса. Попробуйте позже. | Отсутствуют                           |
 
 ### 400 — `weak_password`
 
@@ -175,13 +175,13 @@
 
 ### 403 — `flow_expired`
 
-Pre_auth-сессия истекла (TTL 10 мин sliding) или завершена. Пользователь должен начать регистрацию заново.
+Pre_auth-сессия истекла (TTL 30 мин sliding) или завершена. Пользователь должен начать регистрацию заново.
 
 ```json
 {
   "error": {
     "code": "flow_expired",
-    "message": "Сессия регистрации истекла. Начните регистрацию заново.",
+    "message": "Сессия регистрации истекла",
     "request_id": "req_8f92k1"
   }
 }
@@ -195,7 +195,7 @@ Pre_auth-сессия истекла (TTL 10 мин sliding) или заверш
 {
   "error": {
     "code": "invalid_step",
-    "message": "Недопустимый шаг регистрации. Сначала подтвердите email и телефон.",
+    "message": "Недопустимый шаг регистрации",
     "request_id": "req_8f92k1"
   }
 }
@@ -228,5 +228,21 @@ Keycloak или Valkey недоступен. Публичные ручки в fa
   }
 }
 ```
+
+## Расхождения спеки и реализации (known limitations)
+
+Пункты ниже — осознанные отклонения текущей реализации от спеки. Каждый — отдельный change при доработке.
+
+| #  | Пункт | Спека | Реализация | Статус |
+| -- | ----- | ----- | ---------- | ------ |
+| 1  | TTL pre_auth | 10 мин sliding | 30 мин sliding (`SESSION_TTL_SECONDS = 1800`, `app/infrastructure/pre_auth/valkey_adapter.py`) | known limitation |
+| 2  | ФИО в БД | три колонки `last_name`/`first_name`/`middle_name` | единая колонка `users.full_name` = «Фамилия Имя» (отчество в БД не сохраняется, но возвращается в ответе) | known limitation |
+| 3  | Cookie `reg_pre_auth` на шаге email | устанавливается | не устанавливается (Use Case `send_email_otp` не возвращает `pre_auth_id` в DTO) | known limitation |
+| 4  | `keycloak_sid` в auth_sessions | берётся из Keycloak | генерируется приложением (UUID v7); сессия Keycloak (sid из JWT) не привязана | known limitation |
+| 5  | Rate-limit identifier | email/phone | открытый идентификатор (HMAC_EMAIL/HMAC_PHONE не реализованы) | known limitation |
+| 6  | Keycloak attributes | `middle_name`, `phone`, `phone_verified` в attributes; `emailVerified=true` | mock-адаптер не сохраняет attributes; боевой адаптер — отдельный change | known limitation |
+| 7  | Outbox-воркер (Celery) | публикует события из `outbox` | таблица `outbox` + запись события реализованы; фоновый воркер — отдельный change (вне scope) | known limitation |
+| 8  | SMS-провайдер | боевой провайдер | только mock (`SMS_PROVIDER=mock`) | known limitation |
+| 9  | Complexity пароля | цифра + заглавная + строчная + спецсимвол | не проверяется (только min_length=12 через Pydantic и совпадение паролей в Use Case) | known limitation |
 
 

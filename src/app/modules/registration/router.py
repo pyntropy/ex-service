@@ -4,6 +4,7 @@ POST /api/v1/registration/email — первый шаг регистрации: 
 POST /api/v1/registration/email/verify — второй шаг: подтверждение email-OTP.
 POST /api/v1/registration/phone — третий шаг: запрос SMS-OTP на телефон.
 POST /api/v1/registration/phone/verify — четвёртый шаг: подтверждение SMS-OTP.
+POST /api/v1/registration/profile — пятый шаг: профиль и пароль (завершение).
 Устанавливает cookie reg_pre_auth (HttpOnly, Secure, SameSite=Strict,
 Path=/api/v1/registration) для изоляции anonymous-сессий регистрации.
 """
@@ -12,6 +13,7 @@ import structlog
 from app.core.registry import module_registry
 from app.modules.registration.errors import (
     FlowExpired,
+    InternalError,
     InvalidOtp,
     InvalidStep,
     OtpAttemptsExceeded,
@@ -19,16 +21,19 @@ from app.modules.registration.errors import (
     ProviderUnavailableError,
     RateLimitError,
     RegistrationError,
+    WeakPasswordError,
 )
 from app.modules.registration.public_api import RegistrationPublicApiProtocol
 from app.modules.registration.schemas import (
     EmailRequest,
     OtpCodeRequest,
     PhoneRequest,
+    ProfileRequest,
     RegistrationEmailResponse,
     RegistrationEmailVerifyResponse,
     RegistrationPhoneResponse,
     RegistrationPhoneVerifyResponse,
+    RegistrationProfileResponse,
 )
 from fastapi import APIRouter, Request, Response, status
 from fastapi.responses import JSONResponse
@@ -196,6 +201,97 @@ async def verify_phone_otp(
         return _map_verify_error(result.error)
 
     return result.value
+
+
+@router.post(
+    "/profile",
+    response_model=RegistrationProfileResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Завершение регистрации: профиль и пароль",
+)
+async def complete_registration(
+    request: Request,
+    response: Response,
+    profile_request: ProfileRequest,
+) -> RegistrationProfileResponse | JSONResponse:
+    """Выполняет пятый шаг регистрации: создание пользователя и выдача токенов.
+
+    Args:
+        request: входящий запрос (IP, User-Agent для device_info, cookie reg_pre_auth).
+        response: HTTP-ответ (устанавливает cookie refresh_token).
+        profile_request: ФИО и пароль (FastAPI валидирует тело до входа).
+
+    Returns:
+        RegistrationProfileResponse при успехе (профиль + access_token);
+        cookie refresh_token (HttpOnly, Secure, SameSite=Strict, Path=/api/v1/authz);
+        либо ответ ошибки: 400 weak_password, 403 flow_expired, 409 invalid_step,
+        503 provider_unavailable, 500 internal_error.
+    """
+    # Извлечение pre_auth_id из cookie reg_pre_auth.
+    pre_auth_id = request.cookies.get("reg_pre_auth")
+    if not pre_auth_id:
+        return JSONResponse(
+            status_code=status.HTTP_403_FORBIDDEN,
+            content={"error": {"code": "flow_expired", "message": "Сессия регистрации истекла"}},
+        )
+
+    # Резолв публичного API модуля registration из ModuleRegistry (D-4).
+    api = module_registry.resolve(RegistrationPublicApiProtocol)
+
+    # Device info для auth_sessions и outbox.
+    device_info = {
+        "user_agent": request.headers.get("user-agent", "unknown"),
+        "ip_address": request.client.host if request.client else "unknown",
+    }
+
+    result = await api.complete_registration(profile_request, pre_auth_id, device_info)
+    if result.is_err:
+        return _map_profile_error(result.error)
+
+    outcome = result.value
+
+    # Установка cookie refresh_token (HttpOnly, Secure, SameSite=Strict,
+    # Path=/api/v1/authz — по спеке docs/API/registration/profile.md).
+    if outcome.refresh_token:
+        response.set_cookie(
+            key="refresh_token",
+            value=outcome.refresh_token,
+            httponly=True,
+            secure=True,
+            samesite="strict",
+            path="/api/v1/authz",
+        )
+
+    return outcome.response
+
+
+def _map_profile_error(error: RegistrationError) -> JSONResponse:
+    """Маппинг доменной ошибки завершения регистрации в HTTP-ответ.
+
+    Args:
+        error: доменная ошибка из публичного API модуля.
+
+    Returns:
+        JSONResponse: 400 для WeakPasswordError, 403 для FlowExpired,
+        409 для InvalidStep, 503 для ProviderUnavailableError,
+        500 для InternalError; детали внутренностей не раскрываются.
+    """
+    if isinstance(error, WeakPasswordError):
+        status_code = status.HTTP_400_BAD_REQUEST
+    elif isinstance(error, FlowExpired):
+        status_code = status.HTTP_403_FORBIDDEN
+    elif isinstance(error, InvalidStep):
+        status_code = status.HTTP_409_CONFLICT
+    elif isinstance(error, ProviderUnavailableError):
+        status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    elif isinstance(error, InternalError):
+        status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
+    else:
+        status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
+    return JSONResponse(
+        status_code=status_code,
+        content={"error": {"code": error.code, "message": error.message}},
+    )
 
 
 def _map_registration_error(error: RegistrationError) -> JSONResponse:

@@ -255,6 +255,9 @@ class _FileLogger:
     def error(self, message: str) -> None:
         self._write(message)
 
+    def critical(self, message: str) -> None:
+        self._write(message)
+
 
 class _MultiLogger:
     """Логгер, дублирующий события во несколько logger-объектов (stdout + файл)."""
@@ -286,6 +289,10 @@ class _MultiLogger:
     def error(self, message: str) -> None:
         for logger in self._loggers:
             logger.error(message)
+
+    def critical(self, message: str) -> None:
+        for logger in self._loggers:
+            logger.critical(message)
 
 
 def _stdout_logger_factory() -> Any:

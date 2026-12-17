@@ -1,35 +1,34 @@
-"""Unit-тесты MockKeycloakAdapter: фиксированный профиль учёток (D-3)."""
+"""Unit-тесты MockKeycloakAdapter: любой профиль → Ok (D-3).
+
+Mock принимает любые учётные данные: registration/profile вызывает password
+grant сразу после создания пользователя, поэтому mock не проверяет профиль
+(в отличие от боевого KeycloakAdapter, который сверяет с IdP).
+"""
 
 import asyncio
 
-from app.infrastructure.keycloak.mock_adapter import (
-    MOCK_LOGIN,
-    MOCK_PASSWORD,
-    MOCK_TOKENS,
-    MockKeycloakAdapter,
-)
-from app.modules.authz.errors import InvalidCredentials
+from app.infrastructure.keycloak.mock_adapter import MOCK_TOKENS, MockKeycloakAdapter
 
 
 def test_mock_valid_profile() -> None:
-    """Валидный профиль → Ok с фиксированными токенами."""
+    """Любой логин/пароль → Ok с фиксированными токенами."""
     adapter = MockKeycloakAdapter()
-    result = asyncio.run(adapter.authenticate(MOCK_LOGIN, MOCK_PASSWORD))
+    result = asyncio.run(adapter.authenticate("testuser", "testpassword"))
+    assert result.is_ok
+    assert result.value == MOCK_TOKENS
+
+
+def test_mock_unknown_login() -> None:
+    """Неизвестный логин → Ok (mock принимает любые учётные данные)."""
+    adapter = MockKeycloakAdapter()
+    result = asyncio.run(adapter.authenticate("nobody", "anypassword"))
     assert result.is_ok
     assert result.value == MOCK_TOKENS
 
 
 def test_mock_invalid_password() -> None:
-    """Неверный пароль → Err(InvalidCredentials)."""
+    """Неверный пароль → Ok (mock принимает любые учётные данные)."""
     adapter = MockKeycloakAdapter()
-    result = asyncio.run(adapter.authenticate(MOCK_LOGIN, "wrong-password"))
-    assert result.is_err
-    assert isinstance(result.error, InvalidCredentials)
-
-
-def test_mock_unknown_login() -> None:
-    """Неизвестный логин → Err(InvalidCredentials) (без различий с паролем)."""
-    adapter = MockKeycloakAdapter()
-    result = asyncio.run(adapter.authenticate("nobody", MOCK_PASSWORD))
-    assert result.is_err
-    assert isinstance(result.error, InvalidCredentials)
+    result = asyncio.run(adapter.authenticate("testuser", "wrong-password"))
+    assert result.is_ok
+    assert result.value == MOCK_TOKENS

@@ -47,7 +47,21 @@ def test_login_success(client: TestClient) -> None:
 
 
 def test_login_wrong_password(client: TestClient) -> None:
-    """Неверный пароль → 401 invalid_credentials в формате {"error": {...}}."""
+    """Неверный пароль → 401 invalid_credentials (через fake-порт).
+
+    MockKeycloakAdapter принимает любые учётные данные (registration/profile
+    вызывает password grant сразу после создания пользователя), поэтому
+    сценарий «IdP отклонил пароль» смоделирован fake-портом с Err(InvalidCredentials).
+    """
+    from app.modules.authz.errors import InvalidCredentials
+
+    class RejectingApi:
+        """Fake public API: отклоняет учётные данные."""
+
+        async def login(self, request: LoginRequest) -> Err:
+            return Err(InvalidCredentials())
+
+    module_registry.register_contract(AuthzPublicApiProtocol, RejectingApi())
     response = client.post(
         "/api/v1/authz/login",
         json={"login": MOCK_LOGIN, "password": "wrong-password"},
@@ -57,7 +71,20 @@ def test_login_wrong_password(client: TestClient) -> None:
 
 
 def test_login_unknown_login(client: TestClient) -> None:
-    """Неизвестный логин → 401 invalid_credentials (без различий с паролем)."""
+    """Неизвестный логин → 401 invalid_credentials (через fake-порт).
+
+    См. test_login_wrong_password: mock принимает любые данные, сценарий
+    смоделирован fake-портом.
+    """
+    from app.modules.authz.errors import InvalidCredentials
+
+    class RejectingApi:
+        """Fake public API: отклоняет учётные данные."""
+
+        async def login(self, request: LoginRequest) -> Err:
+            return Err(InvalidCredentials())
+
+    module_registry.register_contract(AuthzPublicApiProtocol, RejectingApi())
     response = client.post(
         "/api/v1/authz/login",
         json={"login": "nobody", "password": "whatever"},

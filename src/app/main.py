@@ -44,12 +44,30 @@ from app.modules.registration.public_api import (
 )
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 logger = structlog.get_logger()
 
 MODULES_PACKAGE = "app.modules"
 # Файлы модуля, импортируемые при обнаружении, если присутствуют (правило 11).
 OPTIONAL_MODULE_FILES = ("public_api", "event_handlers")
+
+
+def _create_session_factory(settings: Settings) -> async_sessionmaker[AsyncSession]:
+    """Создаёт фабрику AsyncSession для UnitOfWork (registration profile).
+
+    Args:
+        settings: настройки приложения (ex_db_url).
+
+    Returns:
+        async_sessionmaker[AsyncSession]: фабрика сессий.
+    """
+    engine = create_async_engine(
+        settings.ex_db_url.get_secret_value(),
+        echo=False,
+        pool_pre_ping=True,
+    )
+    return async_sessionmaker(engine, expire_on_commit=False)
 
 
 def discover_modules() -> list[str]:
@@ -182,6 +200,7 @@ def wire_contracts(
     # KeycloakAdminPort — mock (email всегда свободен) для MVP; боевой адаптер —
     # отдельный change при деплое.
     keycloak_admin = MockKeycloakAdminAdapter()
+    session_factory = _create_session_factory(settings)
     module_registry.register_contract(
         RegistrationPublicApiProtocol,
         create_registration_public_api(
@@ -189,6 +208,8 @@ def wire_contracts(
             keycloak_admin,
             module_registry.resolve(PreAuthPublicApiProtocol),
             module_registry.resolve(OtpPublicApiProtocol),
+            keycloak,
+            session_factory,
         ),
     )
 

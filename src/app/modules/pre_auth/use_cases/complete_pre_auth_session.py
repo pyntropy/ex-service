@@ -65,3 +65,39 @@ class CompletePreAuthSessionUseCase:
             session_type=session.type,
         )
         return Ok(result.value)
+
+
+class FailPreAuthSessionUseCase:
+    """Сценарий отказа anonymous-сессии (компенсация сбоя)."""
+
+    def __init__(self, port: PreAuthPort) -> None:
+        """Сохраняет зависимость от хранилища (инжект через конструктор, D-4).
+
+        Args:
+            port: порт хранилища anonymous-сессий (Valkey или mock).
+        """
+        self._port = port
+
+    async def execute(self, pre_auth_id: str) -> Result[PreAuthSession, PreAuthError]:
+        """Помечает сессию failed (компенсация при сбое внешнего процесса).
+
+        Используется registration при провале компенсации (БД упала после
+        создания пользователя в Keycloak, delete_user не сработал):
+        сессия помечается failed для ИБ-алерта и ручного разбора (решение Q12).
+
+        Args:
+            pre_auth_id: идентификатор сессии.
+
+        Returns:
+            Ok(PreAuthSession) с данными сессии; Err(PreAuthExpired) при
+            истёкшей сессии.
+        """
+        result = await self._port.fail(pre_auth_id)
+        if result.is_err:
+            return Err(result.error)
+
+        logger.warning(
+            "pre_auth_session_failed",
+            pre_auth_id=pre_auth_id,
+        )
+        return Ok(result.value)

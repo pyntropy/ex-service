@@ -22,6 +22,7 @@ from app.modules.pre_auth.schemas import (
 )
 from app.modules.pre_auth.use_cases.complete_pre_auth_session import (
     CompletePreAuthSessionUseCase,
+    FailPreAuthSessionUseCase,
 )
 from app.modules.pre_auth.use_cases.create_pre_auth_session import (
     CreatePreAuthSessionUseCase,
@@ -82,6 +83,17 @@ class PreAuthPublicApiProtocol(Protocol):
         """
         ...
 
+    async def fail_session(self, pre_auth_id: str) -> Result[PreAuthSessionData, PreAuthError]:
+        """Помечает сессию failed (компенсация сбоя внешнего процесса).
+
+        Args:
+            pre_auth_id: идентификатор сессии.
+
+        Returns:
+            Ok(PreAuthSessionData) с данными сессии либо Err с доменной ошибкой.
+        """
+        ...
+
 
 class PreAuthPublicApi:
     """Реализация PreAuthPublicApiProtocol: делегирует Use Cases."""
@@ -92,6 +104,7 @@ class PreAuthPublicApi:
         get_use_case: GetPreAuthSessionUseCase,
         step_use_case: StepPreAuthSessionUseCase,
         complete_use_case: CompletePreAuthSessionUseCase,
+        fail_use_case: FailPreAuthSessionUseCase,
     ) -> None:
         """Сохраняет Use Cases (инжект через конструктор, D-4).
 
@@ -100,11 +113,13 @@ class PreAuthPublicApi:
             get_use_case: сценарий чтения сессии.
             step_use_case: сценарий обновления шага.
             complete_use_case: сценарий завершения сессии.
+            fail_use_case: сценарий отказа сессии (компенсация сбоя).
         """
         self._create_use_case = create_use_case
         self._get_use_case = get_use_case
         self._step_use_case = step_use_case
         self._complete_use_case = complete_use_case
+        self._fail_use_case = fail_use_case
 
     async def create_session(
         self, input: CreateSessionInput
@@ -161,6 +176,20 @@ class PreAuthPublicApi:
             return Err(result.error)
         return Ok(_to_data(result.value))
 
+    async def fail_session(self, pre_auth_id: str) -> Result[PreAuthSessionData, PreAuthError]:
+        """Помечает сессию failed (делегирование Use Case).
+
+        Args:
+            pre_auth_id: идентификатор сессии.
+
+        Returns:
+            Ok(PreAuthSessionData) либо Err с доменной ошибкой.
+        """
+        result = await self._fail_use_case.execute(pre_auth_id)
+        if result.is_err:
+            return Err(result.error)
+        return Ok(_to_data(result.value))
+
 
 def _to_data(session: PreAuthSession) -> PreAuthSessionData:
     """Маппит внутреннюю сессию в публичный DTO."""
@@ -190,4 +219,5 @@ def create_pre_auth_public_api(port: PreAuthPort) -> PreAuthPublicApi:
         GetPreAuthSessionUseCase(port),
         StepPreAuthSessionUseCase(port),
         CompletePreAuthSessionUseCase(port),
+        FailPreAuthSessionUseCase(port),
     )

@@ -1,0 +1,104 @@
+meta {
+  name: Завершить регистрацию
+  type: http
+  seq: 2004
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/registration/profile
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "last_name": "Иванов",
+    "first_name": "Иван",
+    "middle_name": "Иванович",
+    "password": "Str0ngP@ssw0rd!",
+    "password_confirm": "Str0ngP@ssw0rd!"
+  }
+}
+
+headers {
+  Content-Type: application/json
+  Cookie: reg_pre_auth={{pre_auth_id}}
+}
+
+tests {
+  test("201 — регистрация завершена", function() {
+    if (res.getStatus() === 201) {
+      const body = res.getBody();
+      expect(body.user).to.have.property("status", "pending_verification");
+      expect(body).to.have.property("access_token");
+      expect(body).to.have.property("expires_in");
+    }
+  });
+
+  test("422 — некорректные данные", function() {
+    if (res.getStatus() === 422) {
+      const body = res.getBody();
+      expect(body).to.have.property("detail");
+    }
+  });
+
+  test("400 — слабый пароль", function() {
+    if (res.getStatus() === 400) {
+      const body = res.getBody();
+      expect(body.error).to.have.property("code", "weak_password");
+    }
+  });
+
+  test("403 — сессия истекла", function() {
+    if (res.getStatus() === 403) {
+      const body = res.getBody();
+      expect(body.error).to.have.property("code", "flow_expired");
+    }
+  });
+
+  test("409 — неверный шаг", function() {
+    if (res.getStatus() === 409) {
+      const body = res.getBody();
+      expect(body.error).to.have.property("code", "invalid_step");
+    }
+  });
+
+  test("503 — сервис недоступен", function() {
+    if (res.getStatus() === 503) {
+      const body = res.getBody();
+      expect(body.error).to.have.property("code", "provider_unavailable");
+    }
+  });
+
+  test("500 — внутренняя ошибка", function() {
+    if (res.getStatus() === 500) {
+      const body = res.getBody();
+      expect(body.error).to.have.property("code", "internal_error");
+    }
+  });
+}
+
+docs {
+  Пятый и финальный шаг регистрации: POST /api/v1/registration/profile (модуль registration).
+
+  Валидация ФИО и пароля, создание пользователя в Keycloak, запись users + auth_sessions
+  + outbox в транзакции UoW, выдача токенов (password grant), cookie refresh_token.
+
+  Требует cookie reg_pre_auth (устанавливается на шаге email).
+  Пароль: ≥ 12 символов, complexity (цифра + заглавная + строчная + спецсимвол).
+  ФИО: только буквы/дефисы/пробелы, ≤ 128 символов.
+
+  Ответы:
+  - 201: {"user": {...}, "access_token": "...", "expires_in": 300} + Set-Cookie refresh_token
+  - 422: {"detail": [...]} — некорректный формат ФИО/пароля (FastAPI валидация)
+  - 400: {"error": {"code": "weak_password", ...}} — пароли не совпадают
+  - 403: {"error": {"code": "flow_expired", ...}} — сессия истекла
+  - 409: {"error": {"code": "invalid_step", ...}} — неверный шаг регистрации
+  - 503: {"error": {"code": "provider_unavailable", ...}} — Keycloak/Valkey недоступен
+  - 500: {"error": {"code": "internal_error", ...}} — БД упала (компенсация: delete_user)
+
+  Установите переменную коллекции BASE_URL (дефолт http://localhost:8000 — uvicorn).
+  Подставьте реальный pre_auth_id в Cookie: reg_pre_auth={{pre_auth_id}}.
+  Для тестирования сначала выполните запросы email.bru, email-verify.bru, phone.bru
+  и phone-verify.bru (шаги 1-4 регистрации).
+}

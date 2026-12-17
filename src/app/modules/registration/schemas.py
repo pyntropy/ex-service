@@ -71,3 +71,95 @@ class RegistrationPhoneVerifyResponse(BaseModel):
         default="profile",
         description="Текущий шаг регистрации",
     )
+
+
+class ProfileRequest(BaseModel):
+    """Запрос профиля и пароля для завершения регистрации."""
+
+    last_name: str = Field(
+        ...,
+        description="Фамилия (только буквы/дефисы/пробелы, ≤ 128)",
+        examples=["Иванов"],
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-zА-Яа-яЁё\- ]+$",
+    )
+    first_name: str = Field(
+        ...,
+        description="Имя (только буквы/дефисы/пробелы, ≤ 128)",
+        examples=["Иван"],
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-zА-Яа-яЁё\- ]+$",
+    )
+    middle_name: str | None = Field(
+        default=None,
+        description="Отчество (опционально, ≤ 128)",
+        examples=["Иванович"],
+        max_length=128,
+        pattern=r"^[A-Za-zА-Яа-яЁё\- ]+$",
+    )
+    password: str = Field(
+        ...,
+        description="Пароль (≥ 12 символов, complexity: цифра + заглавная + строчная + спецсимвол)",
+        examples=["Str0ngP@ssw0rd!"],
+        min_length=12,
+        max_length=128,
+    )
+    password_confirm: str = Field(
+        ...,
+        description="Подтверждение пароля (должно совпадать с password)",
+        examples=["Str0ngP@ssw0rd!"],
+        min_length=12,
+        max_length=128,
+    )
+
+
+class UserProfile(BaseModel):
+    """Профиль пользователя в ответе регистрации."""
+
+    id: str = Field(
+        ...,
+        description="ID пользователя (UUID v7)",
+    )
+    email: str = Field(
+        ...,
+        description="Email пользователя",
+    )
+    phone: str = Field(
+        ...,
+        description="Телефон пользователя (E.164)",
+    )
+    last_name: str = Field(
+        ...,
+        description="Фамилия",
+    )
+    first_name: str = Field(
+        ...,
+        description="Имя",
+    )
+    middle_name: str | None = Field(
+        default=None,
+        description="Отчество (опционально)",
+    )
+    status: str = Field(
+        ...,
+        description="Статус пользователя (pending_verification)",
+    )
+
+
+class RegistrationProfileResponse(BaseModel):
+    """Ответ на завершение регистрации: профиль + токены."""
+
+    user: UserProfile = Field(
+        ...,
+        description="Профиль пользователя",
+    )
+    access_token: str = Field(
+        ...,
+        description="Токен доступа (JWT)",
+    )
+    expires_in: int = Field(
+        ...,
+        description="Время жизни access-токена, секунд",
+    )
