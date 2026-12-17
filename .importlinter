@@ -1,0 +1,45 @@
+# Контракты границ модулей ex-service (правило 10 архитектуры).
+# Проверка: `uv run lint-imports ../.importlinter` из src/ (import-linter).
+#
+# Примечание: composition root (app/main.py) импортирует модули и
+# infrastructure — это разрешено (wiring в D-4). Поэтому вместо контракта
+# "layers" используются forbidden-контракты: приватные файлы модулей
+# (use_cases/, repository.py, ports.py) не импортируются из других модулей.
+
+[importlinter]
+root_packages =
+    app
+
+[importlinter:contract:modules-independence]
+name = Модули независимы: cross-module импорт только через public_api
+type = independence
+modules =
+    app.modules.audit
+    app.modules.authz
+    app.modules.identity
+    app.modules.pre_auth
+
+[importlinter:contract:forbidden-pre-auth-internals]
+name = pre_auth: приватные файлы не импортируются извне
+type = forbidden
+source_modules =
+    app.modules.audit
+    app.modules.authz
+    app.modules.identity
+forbidden_modules =
+    app.modules.pre_auth.repository
+    app.modules.pre_auth.use_cases
+    app.modules.pre_auth.ports
+    app.modules.pre_auth.state_machine
+    app.modules.pre_auth.crypto
+
+[importlinter:contract:forbidden-authz-internals]
+name = authz: приватные файлы не импортируются извне
+type = forbidden
+source_modules =
+    app.modules.audit
+    app.modules.identity
+    app.modules.pre_auth
+forbidden_modules =
+    app.modules.authz.use_cases
+    app.modules.authz.ports

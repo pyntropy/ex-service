@@ -15,10 +15,13 @@ dependencies = [
     "prometheus-client>=0.26.0",
     "httpx>=0.28",
     "uuid6>=2025.0.1",
+    "valkey>=6.2.0",
+    "cryptography>=44.0",
 ]
 
 [dependency-groups]
 dev = [
+    "import-linter>=2.1",
     "pyright>=1.1.414",
     "pytest>=8.3",
     "ruff>=0.9",

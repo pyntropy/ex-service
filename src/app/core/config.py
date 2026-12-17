@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     kc_client_id: str = "ex-service"
     kc_client_secret: SecretStr | None = None
 
+    # Pre-auth (модуль pre_auth): Fernet-ключ шифрования ПДн в кеше (Q11).
+    # Формат: base64-urlsafe 32 байта (Fernet.generate_key()).
+    # Dev-дефолт — фиксированный ключ из .env.example; в prod обязателен свой.
+    pre_auth_encryption_key: SecretStr = SecretStr("4mpjgHJJCMKdLCMLK9Ypbx81fPWNLi7qf5Wz-xlM8LU=")
+
 
 @functools.lru_cache
 def get_settings() -> Settings:
