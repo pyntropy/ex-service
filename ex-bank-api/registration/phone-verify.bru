@@ -1,0 +1,103 @@
+meta {
+  name: Подтвердить SMS-OTP
+  type: http
+  seq: 2003
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/registration/phone/verify
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "code": "123456"
+  }
+}
+
+headers {
+  Content-Type: application/json
+  Cookie: reg_pre_auth={{pre_auth_id}}
+}
+
+tests {
+  test("200 — SMS-OTP подтверждён", function() {
+    if (res.getStatus() === 200) {
+      const body = res.getBody();
+      expect(body).to.have.property("step", "profile");
+    }
+  });
+
+  test("422 — некорректный формат кода", function() {
+    if (res.getStatus() === 422) {
+      const body = res.getBody();
+      expect(body).to.have.property("detail");
+    }
+  });
+
+  test("403 — сессия истекла", function() {
+    if (res.getStatus() === 403) {
+      const body = res.getBody();
+      expect(body.error).to.have.property("code", "flow_expired");
+    }
+  });
+
+  test("409 — неверный шаг", function() {
+    if (res.getStatus() === 409) {
+      const body = res.getBody();
+      expect(body.error).to.have.property("code", "invalid_step");
+    }
+  });
+
+  test("401 — неверный OTP-код", function() {
+    if (res.getStatus() === 401) {
+      const body = res.getBody();
+      expect(body.error).to.have.property("code", "invalid_otp");
+    }
+  });
+
+  test("410 — OTP истёк", function() {
+    if (res.getStatus() === 410) {
+      const body = res.getBody();
+      expect(body.error).to.have.property("code", "otp_expired");
+    }
+  });
+
+  test("429 — превышен лимит", function() {
+    if (res.getStatus() === 429) {
+      const body = res.getBody();
+      expect(body.error).to.have.property("code");
+    }
+  });
+
+  test("503 — сервис недоступен", function() {
+    if (res.getStatus() === 503) {
+      const body = res.getBody();
+      expect(body.error).to.have.property("code", "provider_unavailable");
+    }
+  });
+}
+
+docs {
+  Четвёртый шаг регистрации: POST /api/v1/registration/phone/verify (модуль registration).
+
+  Проверяет 6-значный SMS-OTP-код по OTP-записи pre_auth-сессии.
+  Требует cookie reg_pre_auth (устанавливается на шаге email).
+  Rate-limit: ≤ 10 verify-запросов/час на IP (ip:otp_verify).
+  Максимум попыток на код: 5 (attempts в OTP-записи).
+
+  Ответы:
+  - 200: {"step": "profile"} — SMS-OTP подтверждён, переход к шагу profile
+  - 422: {"detail": [...]} — некорректный формат кода (FastAPI валидация)
+  - 401: {"error": {"code": "invalid_otp", "message": "Неверный код подтверждения"}}
+  - 403: {"error": {"code": "flow_expired", "message": "Сессия регистрации истекла"}}
+  - 409: {"error": {"code": "invalid_step", "message": "Недопустимый шаг регистрации"}}
+  - 410: {"error": {"code": "otp_expired", "message": "Код подтверждения истёк"}}
+  - 429: {"error": {"code": "rate_limited" | "otp_attempts_exceeded", ...}}
+  - 503: {"error": {"code": "provider_unavailable", "message": "Сервис временно недоступен"}}
+
+  Установите переменную коллекции BASE_URL (дефолт http://localhost:8000 — uvicorn).
+  Подставьте реальный pre_auth_id в Cookie: reg_pre_auth={{pre_auth_id}}.
+  Для тестирования сначала выполните запросы email.bru, email-verify.bru и phone.bru (шаги 1-3 регистрации).
+}

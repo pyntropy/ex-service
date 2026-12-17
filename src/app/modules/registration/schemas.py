@@ -62,3 +62,12 @@ class RegistrationPhoneResponse(BaseModel):
         default="phone_otp_sent",
         description="Текущий шаг регистрации",
     )
+
+
+class RegistrationPhoneVerifyResponse(BaseModel):
+    """Ответ на подтверждение SMS-OTP."""
+
+    step: str = Field(
+        default="profile",
+        description="Текущий шаг регистрации",
+    )

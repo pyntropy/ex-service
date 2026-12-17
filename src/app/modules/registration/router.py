@@ -3,6 +3,7 @@
 POST /api/v1/registration/email — первый шаг регистрации: запрос email-OTP.
 POST /api/v1/registration/email/verify — второй шаг: подтверждение email-OTP.
 POST /api/v1/registration/phone — третий шаг: запрос SMS-OTP на телефон.
+POST /api/v1/registration/phone/verify — четвёртый шаг: подтверждение SMS-OTP.
 Устанавливает cookie reg_pre_auth (HttpOnly, Secure, SameSite=Strict,
 Path=/api/v1/registration) для изоляции anonymous-сессий регистрации.
 """
@@ -27,6 +28,7 @@ from app.modules.registration.schemas import (
     RegistrationEmailResponse,
     RegistrationEmailVerifyResponse,
     RegistrationPhoneResponse,
+    RegistrationPhoneVerifyResponse,
 )
 from fastapi import APIRouter, Request, Response, status
 from fastapi.responses import JSONResponse
@@ -151,6 +153,47 @@ async def send_phone_otp(
     result = await api.send_phone_otp(phone_request, pre_auth_id)
     if result.is_err:
         return _map_phone_error(result.error)
+
+    return result.value
+
+
+@router.post(
+    "/phone/verify",
+    response_model=RegistrationPhoneVerifyResponse,
+    summary="Подтверждение SMS-OTP",
+)
+async def verify_phone_otp(
+    request: Request,
+    otp_request: OtpCodeRequest,
+) -> RegistrationPhoneVerifyResponse | JSONResponse:
+    """Выполняет четвёртый шаг регистрации: подтверждение SMS-OTP.
+
+    Args:
+        request: входящий запрос (IP для rate-limit, cookie reg_pre_auth).
+        otp_request: OTP-код (FastAPI валидирует тело до входа).
+
+    Returns:
+        RegistrationPhoneVerifyResponse при успехе (step='profile');
+        либо ответ ошибки: 401 invalid_otp, 403 flow_expired, 409 invalid_step,
+        410 otp_expired, 429 rate_limited/otp_attempts_exceeded, 503 provider_unavailable.
+    """
+    # Извлечение pre_auth_id из cookie reg_pre_auth.
+    pre_auth_id = request.cookies.get("reg_pre_auth")
+    if not pre_auth_id:
+        return JSONResponse(
+            status_code=status.HTTP_403_FORBIDDEN,
+            content={"error": {"code": "flow_expired", "message": "Сессия регистрации истекла"}},
+        )
+
+    # Резолв публичного API модуля registration из ModuleRegistry (D-4).
+    api = module_registry.resolve(RegistrationPublicApiProtocol)
+
+    # IP из запроса (для rate-limit).
+    ip = request.client.host if request.client else "unknown"
+
+    result = await api.verify_phone_otp(otp_request, pre_auth_id, ip)
+    if result.is_err:
+        return _map_verify_error(result.error)
 
     return result.value
 
