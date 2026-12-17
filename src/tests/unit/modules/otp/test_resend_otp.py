@@ -1,12 +1,14 @@
-"""Unit-тесты ResendOtpUseCase: MockOtpAdapter + MockSmsAdapter, без БД и HTTP.
+"""Unit-тесты ResendOtpUseCase: MockOtpAdapter + MockSmsAdapter + MockEmailAdapter.
 
-Проверяются: успех (перезапись записи, attempts=0), старый код недействителен.
+Проверяются: успех (перезапись записи, attempts=0), старый код недействителен,
+email-канал при resend отправляет через MockEmailAdapter.
 """
 
 import asyncio
 from datetime import UTC, datetime, timedelta
 
 from app.infrastructure.otp.mock_adapter import MockOtpAdapter
+from app.infrastructure.otp.mock_email_adapter import MockEmailAdapter
 from app.infrastructure.otp.mock_sms_adapter import MockSmsAdapter
 from app.modules.otp.code import hash_code, verify_code
 from app.modules.otp.schemas import OtpRecord, ResendOtpInput
@@ -29,6 +31,7 @@ def test_resend_overwrites_record() -> None:
     """resend: новая запись (attempts=0, новый код), старый код недействителен."""
     port = MockOtpAdapter()
     sms = MockSmsAdapter()
+    email = MockEmailAdapter()
 
     async def scenario() -> None:
         # Старая запись.
@@ -37,7 +40,7 @@ def test_resend_overwrites_record() -> None:
         assert old_record is not None
         old_hash = old_record.code_hash
 
-        use_case = ResendOtpUseCase(port, sms)
+        use_case = ResendOtpUseCase(port, sms, email)
         result = await use_case.execute(
             ResendOtpInput(pre_auth_id="sid-1", channel="phone", destination="+79001234567")
         )
@@ -55,17 +58,22 @@ def test_resend_overwrites_record() -> None:
     asyncio.run(scenario())
 
 
-def test_resend_email_channel_no_sms() -> None:
-    """email-канал при resend: SMS не отправляется."""
+def test_resend_email_channel_sends_email() -> None:
+    """email-канал при resend: email отправлен через MockEmailAdapter."""
     port = MockOtpAdapter()
     sms = MockSmsAdapter()
+    email = MockEmailAdapter()
 
     async def scenario() -> None:
-        use_case = ResendOtpUseCase(port, sms)
+        use_case = ResendOtpUseCase(port, sms, email)
         result = await use_case.execute(
             ResendOtpInput(pre_auth_id="sid-1", channel="email", destination="user@example.com")
         )
         assert result.is_ok
-        assert sms.sent == []
+        assert sms.sent == []  # SMS-порт не дёргается на email-канале
+        assert len(email.sent) == 1
+        address, code = email.sent[0]
+        assert address == "user@example.com"
+        assert len(code) == 6 and code.isdigit()
 
     asyncio.run(scenario())

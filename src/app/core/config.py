@@ -47,6 +47,17 @@ class Settings(BaseSettings):
     # Dev-дефолт — фиксированный ключ из .env.example; в prod обязателен свой.
     pre_auth_encryption_key: SecretStr = SecretStr("4mpjgHJJCMKdLCMLK9Ypbx81fPWNLi7qf5Wz-xlM8LU=")
 
+    # Email-провайдер (OTP email-канал): mock — лог кода в Loki (дефолт);
+    # smtp — боевая отправка через SMTP (поля ниже нужны только для smtp).
+    email_provider: Literal["mock", "smtp"] = "mock"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: SecretStr | None = None
+    smtp_from: str = ""
+    smtp_use_tls: bool = True
+    smtp_starttls: bool = False
+
 
 @functools.lru_cache
 def get_settings() -> Settings:

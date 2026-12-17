@@ -54,14 +54,14 @@
    - `step=email` — иначе `409 invalid_step` (пользователь перепрыгнул шаг).  
    _Технически: Use Case проверяет `session.status == "active"` и `session.step == "email"`._
 
-3. **Rate limit попыток проверки (Valkey):** Проверка лимита проверок кода с IP: ≤ 10 попыток verify/час на IP. Превышение → `429 rate_limited` — отсекает перебор кодов до дорогих операций (Keycloak).  
+3. **Rate limit попыток проверки (Valkey):** Проверка лимита проверок кода с IP: ≤ 10 попыток verify/час на IP. Превышение → `429 rate_limited` — отсекает перебор кодов до дорогих операций (Valkey-хранилище OTP).  
    _Технически: Use Case вызывает `RateLimitPort.check("ip:otp_verify", ip)`. Счётчик `ip:otp_verify` добавлен в справочник ключей rate_limit (порог 10, окно 1 час)._
 
 4. **Проверка OTP:** Сервис проверяет запись `otp:{pre_auth_id}:email` в Valkey: TTL не истёк, `attempts < max_attempts` (5). Лимит попыток на один код — вторая линия защиты от перебора (6-значный код × 5 попыток × TTL 5 мин = перебор бесперспективен).  
    _Технически: Use Case вызывает `OtpPort.verify_otp(pre_auth_id, channel="email", code=code)`._
 
-5. **Проверка кода (Keycloak verify-email):** Сервис вызывает Keycloak для проверки email-OTP.  
-   _Технически: Use Case вызывает `OtpPort.verify_otp()`, который делегирует в Keycloak email-verify._
+5. **Проверка кода (Valkey OTP-хранилище):** Сервис проверяет код argon2id-верификацией против записи `otp:{pre_auth_id}:email` в Valkey (Keycloak в проверке не участвует — код хранится локально).  
+   _Технически: Use Case вызывает `OtpPublicApiProtocol.verify_otp()`, который делегирует в `OtpPort.load()` + argon2id verify._
 
 6. **Обработка результата проверки OTP:**
    

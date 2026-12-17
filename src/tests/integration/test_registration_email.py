@@ -14,11 +14,14 @@ from fastapi.testclient import TestClient
 
 
 @pytest.fixture
-def client(monkeypatch: pytest.MonkeyPatch):
+def client(monkeypatch: pytest.MonkeyPatch, email_spy: list[tuple[str, str]]):
     """TestClient с mock-провайдером: AUTH_PROVIDER=mock и свежие настройки.
 
     get_settings закэширован lru_cache — cache_clear до и после, чтобы
     настройки читались уже с переопределённым env.
+
+    Args:
+        email_spy: spy email-порта (зависимость фиксируется до lifespan).
     """
     monkeypatch.setenv("AUTH_PROVIDER", "mock")
     get_settings.cache_clear()
@@ -27,12 +30,54 @@ def client(monkeypatch: pytest.MonkeyPatch):
     get_settings.cache_clear()
 
 
+@pytest.fixture
+def email_spy(monkeypatch: pytest.MonkeyPatch):
+    """Spy email-порта: подменяет MockEmailAdapter в wiring (app.main).
+
+    Возвращает список кортежей (email, code) — журнал «отправленных» писем.
+    Подмена должна произойти до создания TestClient (lifespan wiring),
+    поэтому клиент зависит от этой фикстуры.
+    """
+    from app.infrastructure.otp import mock_email_adapter as mod
+
+    sent: list[tuple[str, str]] = []
+
+    class SpyEmailAdapter:
+        """Spy-адаптер EmailPort: пишет в журнал вместо лога."""
+
+        def __init__(self) -> None:
+            self.sent = sent
+
+        async def send(self, email: str, code: str) -> None:
+            """Записывает «отправку» в журнал."""
+            self.sent.append((email, code))
+
+    monkeypatch.setattr(mod, "MockEmailAdapter", SpyEmailAdapter)
+    # main.py импортирует класс напрямую — подменяем и там.
+    import app.main as main_mod
+
+    monkeypatch.setattr(main_mod, "MockEmailAdapter", SpyEmailAdapter)
+    return sent
+
+
 def test_registration_email_success(client: TestClient) -> None:
     """Успех: POST с валидным email → 201 + step='email_otp_sent'."""
     response = client.post("/api/v1/registration/email", json={"email": "user@company.ru"})
 
     assert response.status_code == 201
     assert response.json() == {"step": "email_otp_sent"}
+
+
+def test_registration_email_sends_otp(client: TestClient, email_spy: list[tuple[str, str]]) -> None:
+    """Успех: email-OTP реально отправляется через email-порт (журнал spy)."""
+    response = client.post("/api/v1/registration/email", json={"email": "user@company.ru"})
+
+    assert response.status_code == 201
+    # Email-порт дёрнут один раз: адрес из запроса + 6-значный код.
+    assert len(email_spy) == 1
+    address, code = email_spy[0]
+    assert address == "user@company.ru"
+    assert len(code) == 6 and code.isdigit()
 
 
 def test_registration_email_invalid_format(client: TestClient) -> None:

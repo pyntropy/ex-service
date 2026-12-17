@@ -23,7 +23,9 @@ from app.infrastructure.keycloak.keycloak_adapter import KeycloakAdapter
 from app.infrastructure.keycloak.mock_adapter import MockKeycloakAdapter
 from app.infrastructure.keycloak.mock_admin_adapter import MockKeycloakAdminAdapter
 from app.infrastructure.otp.mock_adapter import MockOtpAdapter
+from app.infrastructure.otp.mock_email_adapter import MockEmailAdapter
 from app.infrastructure.otp.mock_sms_adapter import MockSmsAdapter
+from app.infrastructure.otp.smtp_email_adapter import SmtpEmailAdapter
 from app.infrastructure.otp.valkey_adapter import ValkeyOtpAdapter
 from app.infrastructure.pre_auth.mock_adapter import MockPreAuthAdapter
 from app.infrastructure.pre_auth.valkey_adapter import ValkeyPreAuthAdapter
@@ -31,7 +33,7 @@ from app.infrastructure.rate_limit.mock_adapter import MockRateLimitAdapter
 from app.infrastructure.rate_limit.valkey_adapter import ValkeyRateLimitAdapter
 from app.modules.authz.ports import KeycloakPort
 from app.modules.authz.public_api import AuthzPublicApiProtocol, create_authz_public_api
-from app.modules.otp.ports import OtpPort
+from app.modules.otp.ports import EmailPort, OtpPort
 from app.modules.otp.public_api import OtpPublicApiProtocol, create_otp_public_api
 from app.modules.pre_auth.public_api import PreAuthPublicApiProtocol, create_pre_auth_public_api
 from app.modules.rate_limit.public_api import (
@@ -176,8 +178,15 @@ def wire_contracts(
         otp_valkey_closer = otp_port
     else:
         otp_port = MockOtpAdapter()
+    # Email-порт: выбор по EMAIL_PROVIDER (правило 7: развилка только здесь).
+    # mock — лог кода в Loki (дефолт); smtp — боевая отправка через SMTP.
+    email_port: EmailPort
+    if settings.email_provider == "smtp":
+        email_port = SmtpEmailAdapter(settings)
+    else:
+        email_port = MockEmailAdapter()
     module_registry.register_contract(
-        OtpPublicApiProtocol, create_otp_public_api(otp_port, MockSmsAdapter())
+        OtpPublicApiProtocol, create_otp_public_api(otp_port, MockSmsAdapter(), email_port)
     )
 
     # rate_limit: Valkey — единственное хранилище счётчиков (A8); mock только

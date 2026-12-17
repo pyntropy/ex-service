@@ -1,12 +1,13 @@
-"""Unit-тесты MockOtpAdapter и MockSmsAdapter: поведение в памяти.
+"""Unit-тесты MockOtpAdapter, MockSmsAdapter и MockEmailAdapter: поведение в памяти.
 
-Проверяется, что mock-адаптеры соответствуют контрактам OtpPort/SmsPort
+Проверяется, что mock-адаптеры соответствуют контрактам OtpPort/SmsPort/EmailPort
 и имитируют TTL (правило 7: mock обязателен).
 """
 
 import asyncio
 
 from app.infrastructure.otp.mock_adapter import MockOtpAdapter
+from app.infrastructure.otp.mock_email_adapter import MockEmailAdapter
 from app.infrastructure.otp.mock_sms_adapter import MockSmsAdapter
 from app.modules.otp.code import hash_code
 from app.modules.otp.schemas import OtpRecord
@@ -113,3 +114,22 @@ def test_mock_sms_adapter_records_sent() -> None:
         assert adapter.sent == [("+79001234567", "123456")]
 
     asyncio.run(scenario())
+
+
+def test_mock_email_adapter_records_sent() -> None:
+    """MockEmailAdapter: журнал отправленных email (адрес, код)."""
+    adapter = MockEmailAdapter()
+
+    async def scenario() -> None:
+        await adapter.send("user@example.com", "123456")
+        assert adapter.sent == [("user@example.com", "123456")]
+
+    asyncio.run(scenario())
+
+
+def test_mock_email_adapter_conforms_to_protocol() -> None:
+    """MockEmailAdapter соответствует контракту EmailPort."""
+    from app.modules.otp.ports import EmailPort
+
+    adapter = MockEmailAdapter()
+    assert isinstance(adapter, EmailPort)

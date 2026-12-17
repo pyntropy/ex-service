@@ -1,14 +1,15 @@
-"""Порты модуля otp: контракты хранилища OTP и SMS-шлюза (приватно).
+"""Порты модуля otp: контракты хранилища OTP, SMS-шлюза и email-шлюза (приватно).
 
 Модуль не знает об адаптерах (правила 1 и 7 архитектуры): зависимости
 инжектятся в Use Case через конструктор; реализации —
-infrastructure/otp/ (ValkeyOtpAdapter, MockOtpAdapter, MockSmsAdapter).
+infrastructure/otp/ (ValkeyOtpAdapter, MockOtpAdapter, MockSmsAdapter,
+MockEmailAdapter, SmtpEmailAdapter).
 
 OtpPort — контракт хранилища: Use Case генерирует код и хеш, решает про
 attempts/TTL и дерёт порт (save/load/increment_attempts/delete).
 """
 
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from app.modules.otp.schemas import OtpRecord
 
@@ -84,5 +85,26 @@ class SmsPort(Protocol):
 
         Raises:
             ProviderUnavailable: шлюз недоступен.
+        """
+        ...
+
+
+@runtime_checkable
+class EmailPort(Protocol):
+    """Контракт email-шлюза: отправка OTP-кодов на email.
+
+    Выбор провайдера через EMAIL_PROVIDER (mock/smtp): MockEmailAdapter —
+    лог кода в Loki; SmtpEmailAdapter — боевая отправка через SMTP.
+    """
+
+    async def send(self, email: str, code: str) -> None:
+        """Отправляет OTP-код на email.
+
+        Args:
+            email: адрес получателя.
+            code: 6-значный код.
+
+        Raises:
+            ProviderUnavailable: провайдер недоступен.
         """
         ...

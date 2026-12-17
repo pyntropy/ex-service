@@ -13,7 +13,7 @@ from typing import Protocol, runtime_checkable
 
 from app.core.result import Result
 from app.modules.otp.errors import OtpError
-from app.modules.otp.ports import OtpPort, SmsPort
+from app.modules.otp.ports import EmailPort, OtpPort, SmsPort
 from app.modules.otp.schemas import ResendOtpInput, SendOtpInput, VerifyOtpInput
 from app.modules.otp.use_cases.resend_otp import ResendOtpUseCase
 from app.modules.otp.use_cases.send_otp import SendOtpUseCase
@@ -116,18 +116,19 @@ class OtpPublicApi:
         return await self._resend_use_case.execute(input)
 
 
-def create_otp_public_api(port: OtpPort, sms: SmsPort) -> OtpPublicApi:
+def create_otp_public_api(port: OtpPort, sms: SmsPort, email: EmailPort) -> OtpPublicApi:
     """Фабрика для composition root: собирает Use Cases с инжектом портов.
 
     Args:
         port: адаптер хранилища (ValkeyOtpAdapter или MockOtpAdapter).
         sms: адаптер SMS-шлюза (MockSmsAdapter или боевой провайдер).
+        email: адаптер email-шлюза (MockEmailAdapter или SmtpEmailAdapter).
 
     Returns:
         OtpPublicApi: готовый к регистрации в ModuleRegistry экземпляр.
     """
     return OtpPublicApi(
-        SendOtpUseCase(port, sms),
+        SendOtpUseCase(port, sms, email),
         VerifyOtpUseCase(port),
-        ResendOtpUseCase(port, sms),
+        ResendOtpUseCase(port, sms, email),
     )
