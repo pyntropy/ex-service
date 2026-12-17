@@ -21,6 +21,7 @@ from app.core.middleware import IpBlockMiddleware, RequestIdMiddleware
 from app.core.registry import module_registry
 from app.infrastructure.keycloak.keycloak_adapter import KeycloakAdapter
 from app.infrastructure.keycloak.mock_adapter import MockKeycloakAdapter
+from app.infrastructure.keycloak.mock_admin_adapter import MockKeycloakAdminAdapter
 from app.infrastructure.otp.mock_adapter import MockOtpAdapter
 from app.infrastructure.otp.mock_sms_adapter import MockSmsAdapter
 from app.infrastructure.otp.valkey_adapter import ValkeyOtpAdapter
@@ -36,6 +37,10 @@ from app.modules.pre_auth.public_api import PreAuthPublicApiProtocol, create_pre
 from app.modules.rate_limit.public_api import (
     RateLimitPublicApiProtocol,
     create_rate_limit_public_api,
+)
+from app.modules.registration.public_api import (
+    RegistrationPublicApiProtocol,
+    create_registration_public_api,
 )
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
@@ -171,6 +176,20 @@ def wire_contracts(
         rate_limit_port = MockRateLimitAdapter()
     module_registry.register_contract(
         RateLimitPublicApiProtocol, create_rate_limit_public_api(rate_limit_port)
+    )
+
+    # registration: использует rate_limit, pre_auth, otp и Keycloak Admin API.
+    # KeycloakAdminPort — mock (email всегда свободен) для MVP; боевой адаптер —
+    # отдельный change при деплое.
+    keycloak_admin = MockKeycloakAdminAdapter()
+    module_registry.register_contract(
+        RegistrationPublicApiProtocol,
+        create_registration_public_api(
+            module_registry.resolve(RateLimitPublicApiProtocol),
+            keycloak_admin,
+            module_registry.resolve(PreAuthPublicApiProtocol),
+            module_registry.resolve(OtpPublicApiProtocol),
+        ),
     )
 
     logger.info("contracts_wired", auth_provider=settings.auth_provider)
