@@ -5,7 +5,8 @@ Rate-limit: счётчики запросов в Valkey (INCR + TTL = окно �
 перебора и ботов ДО записи и дорогих операций (создание pre_auth, отправка
 OTP, password grant). Valkey — единственное хранилище (A8: ephemeral-состояние
 и rate-limit; потеря при рестарте приемлема). Потребители — модули
-`registration`, `authz` и middleware `ip_block` через `RateLimitPublicApiProtocol`.
+`registration`, `authz` и middleware `IpBlockMiddleware` (core/middleware/)
+через `RateLimitPublicApiProtocol`.
 
 ## Публичная поверхность (можно импортировать извне модуля)
 
@@ -61,5 +62,8 @@ OTP, password grant). Valkey — единственное хранилище (A8
   создаёт потребитель. Отклонение от правила 14 — как у `pre_auth`/`otp`.
 - HMAC-хеши логина/email/телефона (для ключей acct/email/phone) — отдельный
   change (сейчас identifier передаётся как есть).
-- Middleware проверки `block:ip` перед публичными ручками — change 2.4
-  `add-ip-block-middleware`.
+- Middleware `IpBlockMiddleware` (core/middleware/ip_block.py) — транспортная
+  проверка блокировки IP перед публичными ручками; вызывает
+  `RateLimitPublicApiProtocol.is_blocked("ip", ip)`, если `Err(IpBlocked)` → 429,
+  если `Err(ProviderUnavailable)` → 503 (fail-closed). Middleware не знает про
+  бизнес-логику (операции, пороги, окна) — только про блокировку IP.

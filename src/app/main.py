@@ -17,7 +17,7 @@ import structlog
 import valkey.asyncio as valkey
 from app.core.config import Settings, get_settings
 from app.core.logger import configure_logging
-from app.core.middleware import RequestIdMiddleware
+from app.core.middleware import IpBlockMiddleware, RequestIdMiddleware
 from app.core.registry import module_registry
 from app.infrastructure.keycloak.keycloak_adapter import KeycloakAdapter
 from app.infrastructure.keycloak.mock_adapter import MockKeycloakAdapter
@@ -222,6 +222,7 @@ app = FastAPI(
 )
 
 app.add_middleware(RequestIdMiddleware)
+app.add_middleware(IpBlockMiddleware)
 
 
 @app.get("/api/v1/health", tags=["system"])
