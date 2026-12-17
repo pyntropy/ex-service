@@ -15,11 +15,11 @@ from app.modules.pre_auth.schemas import CreateSessionInput, PreAuthSession
 class MockPreAuthAdapter:
     """Реализация PreAuthPort в памяти: dict вместо Valkey, ручной TTL."""
 
-    def __init__(self, ttl_seconds: int = 1800) -> None:
+    def __init__(self, ttl_seconds: int = 600) -> None:
         """Сохраняет TTL и инициализирует хранилище.
 
         Args:
-            ttl_seconds: TTL сессии в секундах (по умолчанию 30 мин).
+            ttl_seconds: TTL сессии в секундах (по умолчанию 10 мин).
         """
         self._ttl = ttl_seconds
         self._store: dict[str, dict[str, str]] = {}

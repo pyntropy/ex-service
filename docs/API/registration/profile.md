@@ -175,7 +175,7 @@
 
 ### 403 — `flow_expired`
 
-Pre_auth-сессия истекла (TTL 30 мин sliding) или завершена. Пользователь должен начать регистрацию заново.
+Pre_auth-сессия истекла (TTL 10 мин sliding) или завершена. Пользователь должен начать регистрацию заново.
 
 ```json
 {
@@ -235,7 +235,7 @@ Keycloak или Valkey недоступен. Публичные ручки в fa
 
 | #  | Пункт | Спека | Реализация | Статус |
 | -- | ----- | ----- | ---------- | ------ |
-| 1  | TTL pre_auth | 10 мин sliding | 30 мин sliding (`SESSION_TTL_SECONDS = 1800`, `app/infrastructure/pre_auth/valkey_adapter.py`) | known limitation |
+| 1  | TTL pre_auth | 10 мин sliding | 10 мин sliding (`SESSION_TTL_SECONDS = 600`, `app/infrastructure/pre_auth/valkey_adapter.py`) | согласовано (change fix-pre-auth-ttl-10min) |
 | 2  | ФИО в БД | три колонки `last_name`/`first_name`/`middle_name` | единая колонка `users.full_name` = «Фамилия Имя» (отчество в БД не сохраняется, но возвращается в ответе) | known limitation |
 | 3  | Cookie `reg_pre_auth` на шаге email | устанавливается | не устанавливается (Use Case `send_email_otp` не возвращает `pre_auth_id` в DTO) | known limitation |
 | 4  | `keycloak_sid` в auth_sessions | берётся из Keycloak | генерируется приложением (UUID v7); сессия Keycloak (sid из JWT) не привязана | known limitation |

@@ -26,7 +26,7 @@ from valkey.exceptions import ValkeyError
 
 logger = structlog.get_logger()
 
-SESSION_TTL_SECONDS = 1800  # 30 минут (sliding)
+SESSION_TTL_SECONDS = 600  # 10 минут (sliding)
 KEY_PREFIX = "pre_auth"
 """Префикс ключа Valkey: pre_auth:{pre_auth_id}."""
 
@@ -111,7 +111,7 @@ class ValkeyPreAuthAdapter:
         )
 
     async def create(self, input: CreateSessionInput) -> Result[PreAuthSession, PreAuthError]:
-        """Создаёт сессию: hash + TTL 30 мин.
+        """Создаёт сессию: hash + TTL 10 мин.
 
         Args:
             input: тип сессии, IP, User-Agent, опционально login_hash/keycloak_sid.

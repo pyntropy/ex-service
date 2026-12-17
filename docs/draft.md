@@ -139,7 +139,7 @@
 Один pre_auth = одна запись в кеше (hash):
 
 ```
-pre_auth:{pre_auth_id}                          hash, TTL 30 мин sliding
+pre_auth:{pre_auth_id}                          hash, TTL 10 мин sliding
 ```
 
 | Поле | Тип | Обязательное | Описание |
@@ -158,7 +158,7 @@ pre_auth:{pre_auth_id}                          hash, TTL 30 мин sliding
 | `created_at` | timestamp | Да | Когда создан pre_auth |
 | `updated_at` | timestamp | Да | Когда последний раз обновлялся (sliding TTL) |
 
-**TTL:** 30 минут, **sliding** — `EXPIRE` обновляется на каждое действие (шаг, OTP-проверка). Если 30 минут нет активности — ключ исчезает из Valkey, pre_auth считается истёкшим.
+**TTL:** 10 минут, **sliding** — `EXPIRE` обновляется на каждое действие (шаг, OTP-проверка). Если 10 минут нет активности — ключ исчезает из Valkey, pre_auth считается истёкшим.
 
 **Ключ `pre_auth:{pre_auth_id}`:**
 - `{pre_auth_id}` — UUID v7, генерируется сервером при создании pre_auth.
@@ -210,7 +210,7 @@ otp:{pre_auth_id}:{channel}                 hash, TTL 5 мин
 #### pre_auth (состояние регистрации/входа)
 
 ```
-pre_auth:{pre_auth_id}                          hash, TTL 30 мин sliding
+pre_auth:{pre_auth_id}                          hash, TTL 10 мин sliding
 ```
 
 | Компонент | Что это | Откуда берётся |
@@ -295,7 +295,7 @@ block:acct:{HMAC_LOGIN}        строка (значение = причина),
 
 | Ключ | Тип | TTL | Назначение |
 |------|-----|-----|------------|
-| `pre_auth:{pre_auth_id}` | hash | 30 мин sliding | Состояние регистрации/входа |
+| `pre_auth:{pre_auth_id}` | hash | 10 мин sliding | Состояние регистрации/входа |
 | `otp:{pre_auth_id}:email` | hash | 5 мин | Email-OTP (hash кода, attempts) |
 | `otp:{pre_auth_id}:phone` | hash | 5 мин | Phone-OTP |
 | `rl:ip:flows:{IP}` | counter | 1 час | Лимит созданий pre_auth с IP (порог 5) |
@@ -384,7 +384,7 @@ password ──fail──> (счётчик неудач, лог)
 
 | Компонент | Хранение | TTL | Назначение |
 |-----------|----------|-----|------------|
-| Анонимный pre_auth (регистрация/вход) | Valkey | 30 мин sliding / OTP 5 мин | State-машина, OTP, счётчики |
+| Анонимный pre_auth (регистрация/вход) | Valkey | 10 мин sliding / OTP 5 мин | State-машина, OTP, счётчики |
 | IP-блоки и rate-limit | Valkey | минуты/часы | Анти-бот |
 | Активная сессия | Postgres `auth_sessions` | 30 мин неактивности / 24 ч абсолютных | Журнал, контроль, revoke, UI «мои устройства» |
 | Access-токен (JWT) | Keycloak, фронтенд в памяти | 5 мин | API-доступ |
@@ -637,7 +637,7 @@ Vue не общается с Keycloak напрямую. Все auth/registration
 1. Валидация формата email (Pydantic `EmailStr`).
 2. **Rate limit (Valkey, до всего остального):** ≤ 3 OTP-запросов/час на email; ≤ 5 pre_auth-созданий/час на IP. Превышение → `429`.
 3. Проверка занятости email в Keycloak (admin API). **Занят → `201` с тем же ответом, что и при успехе** (никаких признаков регистрации email — решение Q1, user enumeration закрыт). Факт занятости — только в лог.
-4. Создание pre_auth в Valkey: `type=registration`, `step=email`, email (шифр.), IP, UA, TTL 30 мин. Set-Cookie `reg_pre_auth`.
+4. Создание pre_auth в Valkey: `type=registration`, `step=email`, email (шифр.), IP, UA, TTL 10 мин. Set-Cookie `reg_pre_auth`.
 5. Email-OTP: через Keycloak (realm SMTP). Если email занят — OTP не отправляем, но ответ тот же (`201`).
 
 **Ответ:** `201 { "step": "email_otp_sent" }` + cookie.
@@ -696,14 +696,14 @@ Vue не общается с Keycloak напрямую. Все auth/registration
 
 **Распределённая транзакция (Keycloak ≠ Postgres):** сначала Keycloak, потом БД. Если БД упала — компенсация: удалить пользователя Keycloak (best-effort); если и она упала — pre_auth `failed`, лог + ИБ-алерт, ручной разбор.
 
-**Расшифровка ПДн из pre_auth:** на шаге 5 ex-service читает pre_auth из Valkey по cookie `reg_pre_auth`, расшифровывает `email_enc` и `phone_enc` (Fernet, ключ из env), валидирует ФИО и пароль, создаёт пользователя в Keycloak, затем пишет в `users` (открытым текстом — это персистентное хранилище с контролем доступа). pre_auth помечается `completed`, ключ в Valkey живёт ещё 30 мин (sliding TTL), потом исчезает.
+**Расшифровка ПДн из pre_auth:** на шаге 5 ex-service читает pre_auth из Valkey по cookie `reg_pre_auth`, расшифровывает `email_enc` и `phone_enc` (Fernet, ключ из env), валидирует ФИО и пароль, создаёт пользователя в Keycloak, затем пишет в `users` (открытым текстом — это персистентное хранилище с контролем доступа). pre_auth помечается `completed`, ключ в Valkey живёт ещё 10 мин (sliding TTL), потом исчезает.
 
 **Ответ:** `201 { "user": {...}, "access_token", "expires_in" }` + cookie `refresh_token`.
 **Ошибки:** `422`, `400 weak_password`, `403 flow_expired`, `409 invalid_step`, `503`.
 
 ### 5.7 Регистрация — lifecycle и очистка
 
-- **pre_auth (Valkey):** живёт по sliding TTL (30 мин). Если 30 минут нет активности — ключ исчезает из Valkey автоматически. Cleanup-job не нужен — Valkey сам чистит по TTL.
+- **pre_auth (Valkey):** живёт по sliding TTL (10 мин). Если 10 минут нет активности — ключ исчезает из Valkey автоматически. Cleanup-job не нужен — Valkey сам чистит по TTL.
 - **`auth_sessions` (Postgres):** создаётся при успехе (вход/регистрация), закрывается при logout/revoke/истечении. **Не удаляется — это журнал.** Фоновая задача (Celery) закрывает активные сессии с истёкшим таймаутом: `UPDATE auth_sessions SET status = 'expired', ended_at = now() WHERE status = 'active' AND (last_activity_at + 30 мин < now() OR expires_at < now())`. Это не «очистка», а закрытие — записи остаются в таблице как история.
 - **Анти-бот:** rate-limit до записи, state-машина, IP-блоки, мониторинг (раздел 7.2).
 
@@ -802,7 +802,7 @@ Vue не общается с Keycloak напрямую. Все auth/registration
 
 ### 6.2 Таймауты
 
-- pre_auth (регистрация/вход): 30 мин sliding-неактивности.
+- pre_auth (регистрация/вход): 10 мин sliding-неактивности.
 - OTP: 5 мин.
 - Access-токен: 5 мин. Refresh-токен: 30 дней, ротация.
 - Keycloak SSO Session Idle / Max: 30 мин / 24 ч (realm, источник правды для токенов — см. 3.4.5).
@@ -865,7 +865,7 @@ Vue не общается с Keycloak напрямую. Все auth/registration
 ### 7.4 ПДн в кеше
 
 **Риск:** email/телефон в Valkey — ПДн.
-**Решение:** шифруются на приложении (Fernet, ключ из env — см. Q11), TTL 30 мин, Valkey только во внутренней сети с AUTH, без RDB/AOF-дампа для этих ключей. В логах и БД — только HMAC-хеши.
+**Решение:** шифруются на приложении (Fernet, ключ из env — см. Q11), TTL 10 мин, Valkey только во внутренней сети с AUTH, без RDB/AOF-дампа для этих ключей. В логах и БД — только HMAC-хеши.
 **HMAC, не голый SHA-256:** email/телефон имеют низкую энтропию, голый хеш перебирается словарём.
 
 ### 7.5 User enumeration (закрыт — решение Q1)
