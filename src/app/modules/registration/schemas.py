@@ -42,3 +42,23 @@ class RegistrationEmailVerifyResponse(BaseModel):
         default="phone",
         description="Текущий шаг регистрации",
     )
+
+
+class PhoneRequest(BaseModel):
+    """Запрос SMS-OTP для регистрации."""
+
+    phone: str = Field(
+        ...,
+        description="Телефон пользователя (E.164, формат +7...)",
+        examples=["+79991234567"],
+        pattern=r"^\+[1-9]\d{10,14}$",
+    )
+
+
+class RegistrationPhoneResponse(BaseModel):
+    """Ответ на запрос SMS-OTP."""
+
+    step: str = Field(
+        default="phone_otp_sent",
+        description="Текущий шаг регистрации",
+    )

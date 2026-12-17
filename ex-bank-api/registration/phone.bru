@@ -1,0 +1,86 @@
+meta {
+  name: Запросить SMS-OTP на телефон
+  type: http
+  seq: 2002
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/registration/phone
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "phone": "+79991234567"
+  }
+}
+
+headers {
+  Content-Type: application/json
+  Cookie: reg_pre_auth={{pre_auth_id}}
+}
+
+tests {
+  test("201 — SMS-OTP отправлен", function() {
+    if (res.getStatus() === 201) {
+      const body = res.getBody();
+      expect(body).to.have.property("step", "phone_otp_sent");
+    }
+  });
+
+  test("422 — некорректный формат телефона", function() {
+    if (res.getStatus() === 422) {
+      const body = res.getBody();
+      expect(body).to.have.property("detail");
+    }
+  });
+
+  test("403 — сессия истекла", function() {
+    if (res.getStatus() === 403) {
+      const body = res.getBody();
+      expect(body.error).to.have.property("code", "flow_expired");
+    }
+  });
+
+  test("409 — неверный шаг", function() {
+    if (res.getStatus() === 409) {
+      const body = res.getBody();
+      expect(body.error).to.have.property("code", "invalid_step");
+    }
+  });
+
+  test("429 — превышен лимит", function() {
+    if (res.getStatus() === 429) {
+      const body = res.getBody();
+      expect(body.error).to.have.property("code", "rate_limited");
+    }
+  });
+
+  test("503 — сервис недоступен", function() {
+    if (res.getStatus() === 503) {
+      const body = res.getBody();
+      expect(body.error).to.have.property("code", "provider_unavailable");
+    }
+  });
+}
+
+docs {
+  Третий шаг регистрации: POST /api/v1/registration/phone (модуль registration).
+
+  Проверяет телефон в Keycloak, обновляет шаг регистрации на phone и отправляет SMS-OTP.
+  Требует cookie reg_pre_auth (устанавливается на шаге email).
+  User enumeration закрыт: занятый телефон возвращает тот же ответ, что и свободный (201).
+
+  Ответы:
+  - 201: {"step": "phone_otp_sent"} — SMS-OTP отправлен
+  - 422: {"detail": [...]} — некорректный формат телефона (FastAPI валидация)
+  - 403: {"error": {"code": "flow_expired", "message": "Сессия регистрации истекла"}}
+  - 409: {"error": {"code": "invalid_step", "message": "Недопустимый шаг регистрации"}}
+  - 429: {"error": {"code": "rate_limited", "message": "Превышен лимит запросов"}}
+  - 503: {"error": {"code": "provider_unavailable", "message": "Сервис временно недоступен"}}
+
+  Установите переменную коллекции BASE_URL (дефолт http://localhost:8000 — uvicorn).
+  Подставьте реальный pre_auth_id в Cookie: reg_pre_auth={{pre_auth_id}}.
+  Для тестирования сначала выполните запросы email.bru и email-verify.bru (шаги 1-2 регистрации).
+}

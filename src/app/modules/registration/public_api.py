@@ -20,10 +20,13 @@ from app.modules.registration.ports import KeycloakAdminPort
 from app.modules.registration.schemas import (
     EmailRequest,
     OtpCodeRequest,
+    PhoneRequest,
     RegistrationEmailResponse,
     RegistrationEmailVerifyResponse,
+    RegistrationPhoneResponse,
 )
 from app.modules.registration.use_cases.send_email_otp import SendEmailOtpUseCase
+from app.modules.registration.use_cases.send_phone_otp import SendPhoneOtpUseCase
 from app.modules.registration.use_cases.verify_email_otp import VerifyEmailOtpUseCase
 
 
@@ -61,6 +64,20 @@ class RegistrationPublicApiProtocol(Protocol):
         """
         ...
 
+    async def send_phone_otp(
+        self, input: PhoneRequest, pre_auth_id: str
+    ) -> Result[RegistrationPhoneResponse, RegistrationError]:
+        """Запрашивает SMS-OTP на телефон для регистрации.
+
+        Args:
+            input: телефон пользователя.
+            pre_auth_id: идентификатор pre_auth-сессии (из cookie).
+
+        Returns:
+            Ok(RegistrationPhoneResponse) при успехе; Err с доменной ошибкой.
+        """
+        ...
+
 
 class RegistrationPublicApi:
     """Реализация RegistrationPublicApiProtocol: делегирует Use Cases."""
@@ -69,15 +86,18 @@ class RegistrationPublicApi:
         self,
         send_email_otp_use_case: SendEmailOtpUseCase,
         verify_email_otp_use_case: VerifyEmailOtpUseCase,
+        send_phone_otp_use_case: SendPhoneOtpUseCase,
     ) -> None:
         """Сохраняет Use Cases (инжект через конструктор, D-4).
 
         Args:
             send_email_otp_use_case: сценарий запроса email-OTP.
             verify_email_otp_use_case: сценарий подтверждения email-OTP.
+            send_phone_otp_use_case: сценарий запроса SMS-OTP на телефон.
         """
         self._send_email_otp_use_case = send_email_otp_use_case
         self._verify_email_otp_use_case = verify_email_otp_use_case
+        self._send_phone_otp_use_case = send_phone_otp_use_case
 
     async def send_email_otp(
         self, input: EmailRequest, ip: str, user_agent: str
@@ -109,6 +129,20 @@ class RegistrationPublicApi:
         """
         return await self._verify_email_otp_use_case.execute(input, pre_auth_id, ip)
 
+    async def send_phone_otp(
+        self, input: PhoneRequest, pre_auth_id: str
+    ) -> Result[RegistrationPhoneResponse, RegistrationError]:
+        """Запрашивает SMS-OTP на телефон (делегирование Use Case).
+
+        Args:
+            input: телефон пользователя.
+            pre_auth_id: идентификатор pre_auth-сессии.
+
+        Returns:
+            Ok(RegistrationPhoneResponse) либо Err с доменной ошибкой.
+        """
+        return await self._send_phone_otp_use_case.execute(input, pre_auth_id)
+
 
 def create_registration_public_api(
     rate_limit: RateLimitPublicApiProtocol,
@@ -130,4 +164,5 @@ def create_registration_public_api(
     return RegistrationPublicApi(
         SendEmailOtpUseCase(rate_limit, keycloak_admin, pre_auth, otp),
         VerifyEmailOtpUseCase(rate_limit, pre_auth, otp),
+        SendPhoneOtpUseCase(rate_limit, keycloak_admin, pre_auth, otp),
     )
