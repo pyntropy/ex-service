@@ -24,11 +24,7 @@
 
 ### Requirement: Формат ответа с токенами
 
-При успешной проверке учёток ответ MUST содержать токены, выданные IdP,
-без изменений: `access_token` (string), `token_type` (string, `Bearer`),
-`expires_in` (integer, секунд), `refresh_token` (string или null). Контракт
-IdP (`KeycloakTokens`) MUST содержать `sid` (string или null) — claim `sid`
-из access_token (IdP-сессия); `sid` клиенту НЕ возвращается.
+При успешной проверке учёток ответ MUST содержать токены, выданные IdP, без изменений: `access_token` (string), `token_type` (string, `Bearer`), `expires_in` (integer, секунд), `refresh_token` (string или null). Контракт IdP (`KeycloakTokens`) MUST содержать `sid` (string или null) — claim `sid` из access_token (IdP-сессия); `sid` клиенту НЕ возвращается.
 
 #### Scenario: Токены из IdP возвращаются как есть
 
