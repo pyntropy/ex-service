@@ -124,7 +124,7 @@
 | middle_name     | string | Нет          | Отчество                          |
 | status          | string | Да           | Статус: `pending_verification`    |
 
-### 201 Created. Пример ответа
+### 201 Created
 
 ```json
 {
