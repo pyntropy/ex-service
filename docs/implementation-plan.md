@@ -40,16 +40,16 @@
 
 ---
 
-### Группа 2: Valkey-механизмы (anonymous flow, OTP, rate-limit)
+### Группа 2: Valkey-механизмы (anonymous pre_auth, OTP, rate-limit)
 
 | # | Change | Что | Ветка |
 |---|--------|-----|-------|
-| 2.1 | `add-flow-store` | `core/flow_store.py`: порт `FlowStorePort` + Valkey-адаптер (создание flow, шаги, sliding TTL 30 мин, cookie `reg_flow`/`login_flow`). State-машины registration/login. Тесты: создание, шаг, истечение, подмена flow. | `feat/flow-store` |
+| 2.1 | `add-pre-auth-module` | Модуль `pre_auth` в `modules/`: `PreAuthPort` (порт), `PreAuthRepository` (Valkey-адаптер), state-машины registration/login, use cases (create, step, complete). Public API: `PreAuthPublicApiProtocol`. Тесты: создание, шаг, истечение, подмена. | `feat/pre-auth-module` |
 | 2.2 | `add-otp-service` | Порт `OtpPort` + Valkey-адаптер (генерация, argon2id-хеш, attempts, resend, TTL 5 мин). SMS-канал (mock-адаптер, провайдер — Q16). Тесты: генерация, verify, лимит попыток, resend, истечение. | `feat/otp-service` |
 | 2.3 | `add-rate-limit` | Порт `RateLimitPort` + Valkey-адаптер (счётчики `rl:{operation}:{identifier}`, окна, пороги). Блокировки `block:ip`/`block:acct`. Тесты: превышение порога → 429, блокировка, TTL. | `feat/rate-limit` |
 | 2.4 | `add-ip-block-middleware` | `core/middleware/ip_block.py`: pure-ASGI middleware проверки `block:ip:{IP}` перед публичными ручками → 429. Fail-closed при недоступном Valkey → 503. Тесты: блокировка, fail-closed. | `feat/ip-block-middleware` |
 
-**Почему в этом порядке:** flow — контейнер для OTP; OTP — зависимость регистрации и входа; rate-limit — защита для всех публичных ручек; middleware — последний слой.
+**Почему в этом порядке:** pre_auth — контейнер для OTP; OTP — зависимость регистрации и входа; rate-limit — защита для всех публичных ручек; middleware — последний слой.
 
 ---
 
@@ -57,11 +57,11 @@
 
 | # | Change | Метод | Что | Ветка |
 |---|--------|-------|-----|-------|
-| 3.1 | `add-registration-email` | `POST /registration/email` | Модуль `registration` (skeleton: router, schemas, errors, public_api). Use case: rate-limit → проверка email в Keycloak → создание flow → email-OTP (Keycloak). User enumeration: всегда `201`. Тесты: успех, занятый email, rate-limit, невалидный email. | `feat/registration-email` |
-| 3.2 | `add-registration-email-verify` | `POST /registration/email/verify` | Use case: flow из cookie → OTP verify (Keycloak) → `step=email_verified`. Тесты: успех, неверный код, исчерпан лимит, истёкший flow, неверный шаг. | `feat/registration-email-verify` |
-| 3.3 | `add-registration-phone` | `POST /registration/phone` | Use case: rate-limit → проверка телефона в Keycloak → обновление flow → SMS-OTP. Тесты: успех, занятый телефон, rate-limit, невалидный E.164. | `feat/registration-phone` |
-| 3.4 | `add-registration-phone-verify` | `POST /registration/phone/verify` | Use case: flow → SMS-OTP verify → `step=phone_verified`. Тесты: как 3.2. | `feat/registration-phone-verify` |
-| 3.5 | `add-registration-profile` | `POST /registration/profile` | Use case: валидация ФИО/пароля → создание пользователя в Keycloak (admin API) → транзакция UoW: `INSERT users` + `INSERT auth_sessions` → flow `completed` → токены (password grant) → cookie. Компенсация при сбое БД (удаление KC-пользователя). Тесты: успех, слабый пароль, невалидное ФИО, истёкший flow, сбой БД. | `feat/registration-profile` |
+| 3.1 | `add-registration-email` | `POST /registration/email` | Модуль `registration` (skeleton: router, schemas, errors, public_api). Use case: rate-limit → проверка email в Keycloak → создание pre_auth → email-OTP (Keycloak). User enumeration: всегда `201`. Тесты: успех, занятый email, rate-limit, невалидный email. | `feat/registration-email` |
+| 3.2 | `add-registration-email-verify` | `POST /registration/email/verify` | Use case: pre_auth из cookie → OTP verify (Keycloak) → `step=email_verified`. Тесты: успех, неверный код, исчерпан лимит, истёкший pre_auth, неверный шаг. | `feat/registration-email-verify` |
+| 3.3 | `add-registration-phone` | `POST /registration/phone` | Use case: rate-limit → проверка телефона в Keycloak → обновление pre_auth → SMS-OTP. Тесты: успех, занятый телефон, rate-limit, невалидный E.164. | `feat/registration-phone` |
+| 3.4 | `add-registration-phone-verify` | `POST /registration/phone/verify` | Use case: pre_auth → SMS-OTP verify → `step=phone_verified`. Тесты: как 3.2. | `feat/registration-phone-verify` |
+| 3.5 | `add-registration-profile` | `POST /registration/profile` | Use case: валидация ФИО/пароля → создание пользователя в Keycloak (admin API) → транзакция UoW: `INSERT users` + `INSERT auth_sessions` → pre_auth `completed` → токены (password grant) → cookie. Компенсация при сбое БД (удаление KC-пользователя). Тесты: успех, слабый пароль, невалидное ФИО, истёкший pre_auth, сбой БД. | `feat/registration-profile` |
 
 **Почему по одной ручке:** каждый метод — законченный сценарий с тестами. `profile` — самый сложный (Keycloak + БД + токены), поэтому последний в группе.
 
@@ -71,8 +71,8 @@
 
 | # | Change | Метод | Что | Ветка |
 |---|--------|-------|-----|-------|
-| 4.1 | `add-authz-login` | `POST /authz/login` | Расширение модуля `authz`: IP-блок → rate-limit → password grant → flow `type=login`, `step=otp_pending` → SMS-OTP. Сессия ex-service ещё не создана. Тесты: успех, неверный пароль, rate-limit, блокировка. | `feat/authz-login` |
-| 4.2 | `add-authz-login-verify` | `POST /authz/login/verify` | Use case: flow `type=login` → SMS-OTP verify → `INSERT auth_sessions` (user_id, `keycloak_sid`, device_info) → токены → cookie. Тесты: успех, неверный код, истёкший flow, сбой БД. | `feat/authz-login-verify` |
+| 4.1 | `add-authz-login` | `POST /authz/login` | Расширение модуля `authz`: IP-блок → rate-limit → password grant → pre_auth `type=login`, `step=otp_pending` → SMS-OTP. Сессия ex-service ещё не создана. Тесты: успех, неверный пароль, rate-limit, блокировка. | `feat/authz-login` |
+| 4.2 | `add-authz-login-verify` | `POST /authz/login/verify` | Use case: pre_auth `type=login` → SMS-OTP verify → `INSERT auth_sessions` (user_id, `keycloak_sid`, device_info) → токены → cookie. Тесты: успех, неверный код, истёкший pre_auth, сбой БД. | `feat/authz-login-verify` |
 | 4.3 | `add-authz-refresh` | `POST /authz/refresh` | Use case: cookie `refresh_token` → проверка `auth_sessions.status=active` → refresh grant Keycloak (ротация) → новый refresh/access. Тесты: успех, отозванная сессия, истёкший refresh. | `feat/authz-refresh` |
 | 4.4 | `add-authz-logout` | `POST /authz/logout` | Use case: `auth_sessions.status=revoked` → отзыв refresh-токена Keycloak → закрытие сессии по `sid` → очистка cookie. Тесты: успех, повторный logout, отозванная сессия. | `feat/authz-logout` |
 
@@ -106,8 +106,8 @@
 | # | Вопрос | Решение | Блокирует |
 |---|--------|---------|-----------|
 | Q8 | Гейтинг до верификации анкеты | **Отложен** — ролевая модель решается позже, в этих итерациях не реализуем | не блокирует (вне scope групп 0–6) |
-| Q11 | Шифрование ПДн в кеше | **Fernet + ключ из env** (переменная `FLOW_ENCRYPTION_KEY`, как остальные секреты) | группа 2 (flow-store, OTP) |
-| Q12 | Компенсация при сбое KC ≠ Postgres | **Удалить KC-пользователя best-effort + алерт**; если компенсация упала — flow `failed` + лог + ИБ-алерт + ручной разбор | change 3.5 (registration-profile) |
+| Q11 | Шифрование ПДн в кеше | **Fernet + ключ из env** (переменная `PRE_AUTH_ENCRYPTION_KEY`, как остальные секреты) | группа 2 (pre-auth-module, OTP) |
+| Q12 | Компенсация при сбое KC ≠ Postgres | **Удалить KC-пользователя best-effort + алерт**; если компенсация упала — pre_auth `failed` + лог + ИБ-алерт + ручной разбор | change 3.5 (registration-profile) |
 | Q16 | SMS-провайдер | **Mock-адаптер сейчас** (коды в лог/тесты), боевой провайдер отдельным change'ом при деплое | группа 2 (OTP) |
 
 **Итог:** все Q-вопросы закрыты или отложены вне scope — стартуем с группы 0.
@@ -132,7 +132,7 @@
 | 0 | 1 (core-security) | — | группы 3/4 (авторизованные ручки) |
 | 1 | 3 (таблицы) | — | группы 2/3/4 |
 | 2 | 4 (Valkey) | Q11, Q16 | группы 3/4 |
-| 3 | 5 (регистрация) | группы 0/1/2, Q8 | группа 4 (login/verify использует flow) |
+| 3 | 5 (регистрация) | группы 0/1/2, Q8 | группа 4 (login/verify использует pre_auth) |
 | 4 | 4 (авторизация) | группы 0/1/2/3 | группа 5 (logout revoke'ит сессию) |
 | 5 | 3 (защита) | группы 1/2/4 | — |
 | 6 | 2 (фон) | группы 2/3/4 | — |
@@ -159,7 +159,7 @@ openspec new change add-security-events-table
 
 ### Группа 2: Valkey-механизмы
 ```
-openspec new change add-flow-store
+openspec new change add-pre-auth-module
 openspec new change add-otp-service
 openspec new change add-rate-limit
 openspec new change add-ip-block-middleware
@@ -213,7 +213,7 @@ openspec new change add-keycloak-realm-settings
 
 1. **После группы 0:** `user_id`/`session_id` в логах (закрывает `deferred-user-id-logging.md`).
 2. **После группы 1:** таблицы в БД, миграции применены.
-3. **После группы 2:** Valkey-механизмы готовы (flow, OTP, rate-limit, блокировки).
+3. **После группы 2:** Valkey-механизмы готовы (pre_auth, OTP, rate-limit, блокировки).
 4. **После группы 3:** полный цикл регистрации работает (email → phone → profile → токены).
 5. **После группы 4:** полный цикл входа работает (пароль → OTP → сессия → токены → refresh → logout).
 6. **После группы 5:** защита и аудит (IP-блоки, security_events, admin-разблокировка).

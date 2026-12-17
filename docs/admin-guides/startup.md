@@ -103,6 +103,7 @@ curl http://localhost:8000/api/v1/health
 | `LOG_FORMAT` | `json` | формат логов |
 | `AUTH_PROVIDER` | `keycloak` | провайдер учёток |
 | `KC_URL` | `http://localhost:18080` | Keycloak |
+| `PRE_AUTH_ENCRYPTION_KEY` | — | Fernet-ключ шифрования ПДн в кеше (модуль `pre_auth`, Q11). Генерация: `uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` |
 
 Переменные лог-стека (для профиля `logging`):
 
