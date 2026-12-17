@@ -138,14 +138,4 @@ Pre_auth-сессия истекла (TTL 30 мин sliding) или заверш
 
 Keycloak, Valkey или SMS-шлюз недоступен.
 
-### Пример ошибки
 
-```json
-{
-  "error": {
-    "code": "invalid_step",
-    "message": "Недопустимый шаг регистрации. Сначала подтвердите email.",
-    "request_id": "req_8f92k1"
-  }
-}
-```
