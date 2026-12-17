@@ -6,7 +6,7 @@ last_mapped_at: 2026-12-09
 
 **Analysis Date:** 2026-12-09
 
-> Статус: greenfield — есть только каркас приложения (`src/app/main.py` с health-эндпоинтом) и локальная инфраструктура (`docker-compose.yml`). Целевой стек зафиксирован в `src/pyproject.toml`, `AGENTS.md` и `.planning/architecture.md`.
+> Статус: greenfield — есть только каркас приложения (`src/app/main.py` с health-эндпоинтом) и локальная инфраструктура (`docker-compose.yml`). Целевой стек зафиксирован в `src/pyproject.toml`, `AGENTS.md` и `instructions/architecture.md`.
 
 ## Languages
 
@@ -59,15 +59,15 @@ last_mapped_at: 2026-12-09
 
 **Запланированные (в зависимостях пока отсутствуют):**
 - Celery (брокер — Valkey/Redis; см. `docker-compose.yml`) — фоновые задачи
-- КриптоПро (УКЭП), S3/MinIO, Kafka — внешние интеграции (см. `INTEGRATIONS.md`), адаптеры будут в `src/app/infrastructure/` по `.planning/architecture.md`
+- КриптоПро (УКЭП), S3/MinIO, Kafka — внешние интеграции (см. `INTEGRATIONS.md`), адаптеры будут в `src/app/infrastructure/` по `instructions/architecture.md`
 
 ## Configuration
 
 **Environment:**
-- Переменные — через `pydantic-settings`, целевой файл `src/app/core/config.py` (по `.planning/architecture.md`)
+- Переменные — через `pydantic-settings`, целевой файл `src/app/core/config.py` (по `instructions/architecture.md`)
 - Пример: `src/.env.example` (копируется в `src/.env`, который gitignore-ится по `.gitignore`)
 - Ключевые переменные: `EX_DB_URL`, `VALKEY_URL`, `KC_ISSUER`, `KC_CLIENT_ID`, `KC_CLIENT_SECRET` (значения по умолчанию совпадают с `docker-compose.yml`)
-- Код должен быть переносим между SQLite и Postgres (generic-типы SQLAlchemy, `.planning/architecture.md`)
+- Код должен быть переносим между SQLite и Postgres (generic-типы SQLAlchemy, `instructions/architecture.md`)
 
 **Build:**
 - `src/pyproject.toml` — метаданные проекта, зависимости, ruff/pytest-конфиг, hatchling-build

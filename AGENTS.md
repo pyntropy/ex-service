@@ -46,11 +46,10 @@
 
 ## Структура репозитория
 
-- `.planning/architecture.md` — **единый источник правды по архитектуре и структуре**: архитектурный регламент (слои router → use_cases → public_api, UoW, Result-паттерн, границы модулей, события) + целевая структура директорий `src/`. Читать перед написанием любого кода в `src/`.
-- `.planning/project-description.md` — домен и scope проекта (клиенты — юрлица и ИП, не ДБО). Читать при рабочих вопросах о бизнес-логике; позже заменится на `.planning/PROJECT.md` (создаётся через `/gsd-new-project`).
-- `.planning/codebase/` — карта реального состояния кодовой базы (codebase map от GSD): обновляется через `/gsd-map-codebase`, не является нормативом.
-- `.planning/PROJECT.md`, `.planning/ROADMAP.md`, `.planning/STATE.md` — артефакты GSD planning (создаются через `/gsd-new-project`).
-- В корне репозитория — **только документация и настройки агента**: `.planning/`, `AGENTS.md`, `.opencode/`, `docker-compose.yml`.
+- `instructions/` — инструкции агента (подключены в `opencode.json`):
+  - `instructions/architecture.md` — **единый источник правды по архитектуре и структуре**: архитектурный регламент (слои router → use_cases → public_api, UoW, Result-паттерн, границы модулей, события) + целевая структура директорий `src/`. Читать перед написанием любого кода в `src/`.
+  - `instructions/codebase-architecture.md`, `STRUCTURE.md`, `CONVENTIONS.md`, `STACK.md`, `TESTING.md`, `INTEGRATIONS.md`, `CONCERNS.md` — карта реального состояния кодовой базы (codebase map от GSD, 2026-12-09): не являются нормативом; при расхождении с реальным кодом обновляются через `/gsd-map-codebase`.
+- В корне репозитория — **только документация и настройки агента**: `instructions/`, `AGENTS.md`, `.opencode/`, `docker-compose.yml`.
 - `src/` — **корень Python-проекта** (uv): импортируемый пакет приложения `src/app/` (импорты вида `from app....`) + файлы тулинга и артефакты (`pyproject.toml`, `uv.lock`, `tests/`, `.env.example`, `.venv/`). `.venv/` — gitignore-аемое установленное окружение (не код программы).
 
 ## Конвенции

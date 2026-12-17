@@ -1,6 +1,6 @@
 """Unit of Work (UoW): транзакции + события (transactional outbox).
 
-См. .planning/architecture.md — core/uow.py: ACID + события.
+См. instructions/architecture.md — core/uow.py: ACID + события.
 """
 
 from collections.abc import AsyncGenerator

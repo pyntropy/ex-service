@@ -1,6 +1,6 @@
 """База данных ex-service: AsyncSession, connection pool, Base для моделей.
 
-См. .planning/architecture.md — core/database.py: AsyncSession, connection pool.
+См. instructions/architecture.md — core/database.py: AsyncSession, connection pool.
 """
 
 from app.core.config import Settings

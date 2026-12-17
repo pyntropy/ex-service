@@ -52,7 +52,7 @@ Request-id — сквозной трассировщик запроса: «за�
 - меньше накладных расходов на каждый запрос.
 
 Класс живёт в `src/app/core/middleware/request_id.py` — каталог `core/middleware/`
-является домом всех middleware (правило: `docs/draft.md` §6.5, `.planning/architecture.md`).
+является домом всех middleware (правило: `docs/draft.md` §6.5, `instructions/architecture.md`).
 
 ## 3. Логика работы
 

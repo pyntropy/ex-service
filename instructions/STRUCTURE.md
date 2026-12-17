@@ -8,7 +8,7 @@ last_mapped_at: 2026-12-09
 
 ## Статус
 
-Greenfield: код — только каркас (`src/app/main.py`, `src/tests/test_health.py`). Целевая структура — единственная нормативная копия в `.planning/architecture.md`; раздел «Where to Add New Code» описывает, куда класть новый код.
+Greenfield: код — только каркас (`src/app/main.py`, `src/tests/test_health.py`). Целевая структура — единственная нормативная копия в `instructions/architecture.md`; раздел «Where to Add New Code» описывает, куда класть новый код.
 
 ## Directory Layout
 
@@ -17,9 +17,9 @@ ex-service/
 ├── AGENTS.md                     # Главный документ агента + команды
 ├── opencode.json                 # Конфиг OpenCode (инструкции агентам)
 ├── docker-compose.yml            # Локальная инфраструктура (postgres, keycloak, valkey)
-├── .planning/                    # Артефакты GSD
+├── instructions/                 # Инструкции агента (эти документы + норматив)
 │   ├── architecture.md           # Единый норматив: регламент + целевая структура
-│   └── codebase/                 # Карта реального состояния (эти документы)
+│   └── *.md                      # Карта реального состояния кода
 ├── .opencode/
 │   └── agents/
 │       └── ex-service-expert.md  # Subagent-эксперт по репозиторию
@@ -35,11 +35,11 @@ ex-service/
 
 ## Целевая структура проекта
 
-Целевая структура `src/` (норматив) — единственная, в `.planning/architecture.md`, раздел «Часть 1: Целевая структура проекта». Здесь она не дублируется: при расхождении реального кода с нормативом правится код или норматив, а не этот файл.
+Целевая структура `src/` (норматив) — единственная, в `instructions/architecture.md`, раздел «Часть 1: Целевая структура проекта». Здесь она не дублируется: при расхождении реального кода с нормативом правится код или норматив, а не этот файл.
 
 ## Directory Purposes
 
-**`.planning/architecture.md`:**
+**`instructions/architecture.md`:**
 - Purpose: единый норматив — архитектурный регламент (слои, UoW, Result, границы модулей) + целевая структура проекта.
 - Подключён как инструкция агента через `opencode.json`.
 
@@ -52,9 +52,9 @@ ex-service/
 - Purpose: конфигурация агентов OpenCode.
 - Contains: `agents/ex-service-expert.md` (subagent-эксперт по репо).
 
-**`.planning/`:**
-- Purpose: артефакты GSD (plan/execute workflow).
-- Contains: `codebase/` (эти документы), PROJECT.md, ROADMAP.md, STATE.md, фазы.
+**`instructions/`:**
+- Purpose: инструкции агента (подключены в `opencode.json`).
+- Contains: `architecture.md` (норматив), `codebase-architecture.md`, `STRUCTURE.md`, `CONVENTIONS.md`, `STACK.md`, `TESTING.md`, `INTEGRATIONS.md`, `CONCERNS.md` (карта состояния кодовой базы).
 
 ## Key File Locations
 
@@ -65,11 +65,11 @@ ex-service/
 **Configuration:**
 - `src/pyproject.toml`: зависимости (fastapi, sqlalchemy[asyncio], asyncpg, alembic, pydantic, pydantic-settings, uvicorn), ruff (line-length 100, py312, select E/F/I/UP/B), pytest (testpaths = tests).
 - `src/.env.example`: шаблон env (существует; значения не читать в артефактах).
-- `opencode.json`: инструкции агентов (`AGENTS.md`, `.planning/architecture.md`).
+- `opencode.json`: инструкции агентов (`AGENTS.md`, `instructions/architecture.md`).
 - `AGENTS.md`: команды разработки, неизменные принципы, архитектурный регламент.
 
 **Core Logic (цель):**
-- Целевой код: `src/app/core/`, `src/app/shared/`, `src/app/infrastructure/`, `src/app/modules/<name>/` (норматив: `.planning/architecture.md`).
+- Целевой код: `src/app/core/`, `src/app/shared/`, `src/app/infrastructure/`, `src/app/modules/<name>/` (норматив: `instructions/architecture.md`).
 
 **Testing:**
 - `src/tests/test_health.py`: единственный тест (дымовой, FastAPI TestClient).
@@ -78,7 +78,7 @@ ex-service/
 
 **Files:**
 - Python: snake_case — `main.py`, `test_health.py`, `use_cases/<verb>_<noun>.py` (норматив: `verify_authority.py`, `sign_document.py`).
-- Документация/спеки: kebab-case — `architecture.md`, `.planning/codebase/*.md`.
+- Документация/спеки: kebab-case — `architecture.md`, `instructions/*.md`.
 
 **Directories:**
 - Модули — lowercase без подчёркиваний: `identity`, `kyc`, `documents`, `communications`, `tasks`, `accounts`, `credits`, `trade_finance`, `audit`.
@@ -89,7 +89,7 @@ ex-service/
 - События: `<Entity><PastTenseVerb>Event` (`DocumentSignedEvent`).
 - Контракты: `<Module>PublicApiProtocol`.
 
-**Docstrings/comments:** на русском (что делает, параметры, возврат, побочные эффекты); имена сущностей — в терминологии `.planning/architecture.md`.
+**Docstrings/comments:** на русском (что делает, параметры, возврат, побочные эффекты); имена сущностей — в терминологии `instructions/architecture.md`.
 
 ## Where to Add New Code
 
@@ -118,7 +118,7 @@ ex-service/
 - Сквозные механизмы: `src/app/core/` (кроме доменной логики); синхронные DTO-контракты: `src/app/shared/dto.py`.
 
 **Миграции:**
-- Alembic: `src/alembic/` (внутри корня Python-проекта, норматив: `.planning/architecture.md`).
+- Alembic: `src/alembic/` (внутри корня Python-проекта, норматив: `instructions/architecture.md`).
 
 **Tests:**
 - Unit (UseCase + FakeUoW + FakePublicApi, без БД): `tests/unit/`.
@@ -140,8 +140,8 @@ ex-service/
 - Purpose: шаблон переменных окружения (дефолты совпадают с `docker-compose.yml`).
 - Committed: Yes; `.env` — gitignore-аемый, содержит реальные секреты.
 
-**`.planning/`:**
-- Purpose: артефакты GSD workflow; Committed: Yes.
+**`instructions/`:**
+- Purpose: инструкции агента OpenCode; Committed: Yes.
 
 ---
 

@@ -564,5 +564,5 @@ sum by (path) (avg_over_time({service="ex-service"} | json | unwrap duration_ms 
 ## 9. Ссылки
 
 - Код: `src/app/core/logger.py`, `src/app/core/middleware/request_id.py`, `src/app/main.py` (lifespan), `src/app/core/config.py`.
-- Регламент: `.planning/architecture.md` §12 (безопасность и аудит).
+- Регламент: `instructions/architecture.md` §12 (безопасность и аудит).
 - Черновик проекта: `docs/draft.md` (стек: Loki/Grafana; authz-события и retention — Q6).

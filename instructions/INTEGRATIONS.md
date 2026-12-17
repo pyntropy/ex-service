@@ -6,13 +6,13 @@ last_mapped_at: 2026-12-09
 
 **Analysis Date:** 2026-12-09
 
-> Статус: greenfield. Реализованных в коде интеграций нет (`src/app/main.py` — только health-эндпоинт). Задействованы локальные сервисы из `docker-compose.yml` и зафиксированы в бизнес-описание проекта (скоро будет в `.planning/PROJECT.md`) как целевые.
+> Статус: greenfield. Реализованных в коде интеграций нет (`src/app/main.py` — только health-эндпоинт). Задействованы локальные сервисы из `docker-compose.yml` и зафиксированы в бизнес-описании проекта как целевые.
 
 ## APIs & External Services
 
 **Банковская система (АБС):**
 - Источник истины по продуктам: заявки, статусы продуктов, входящие документы/выгрузки. Кабинет не проводит операции (не ДБО).
-  - SDK/Client: не реализован; целевой адаптер `src/app/infrastructure/abs_bank/mock_abs_adapter.py` (+ боевой) по `.planning/architecture.md`
+  - SDK/Client: не реализован; целевой адаптер `src/app/infrastructure/abs_bank/mock_abs_adapter.py` (+ боевой) по `instructions/architecture.md`
   - Auth: не определён
 
 **КриптоПро / УКЭП:**
@@ -31,7 +31,7 @@ last_mapped_at: 2026-12-09
   - Auth: не определён
 
 **Гос-системы (СМЭВ, ФНС):**
-- Вне MVP: верификация анкеты юрлица выполняется вручную сотрудником банка (бизнес-описание проекта (скоро будет в `.planning/PROJECT.md`)).
+- Вне MVP: верификация анкеты юрлица выполняется вручную сотрудником банка (бизнес-описание проекта).
 
 ## Data Storage
 
@@ -64,7 +64,7 @@ last_mapped_at: 2026-12-09
 - Not detected
 
 **Logs:**
-- Целевое: structlog + маскирование ПДн (ФИО, паспорт, счета) — `src/app/core/logger.py` по `AGENTS.md` §12 и `.planning/architecture.md`; кода ещё нет. Аудит критичных операций — модуль `audit/` (append-only `audit_logs`)
+- Целевое: structlog + маскирование ПДн (ФИО, паспорт, счета) — `src/app/core/logger.py` по `AGENTS.md` §12 и `instructions/architecture.md`; кода ещё нет. Аудит критичных операций — модуль `audit/` (append-only `audit_logs`)
 
 ## CI/CD & Deployment
 
@@ -90,7 +90,7 @@ last_mapped_at: 2026-12-09
 ## Webhooks & Callbacks
 
 **Incoming:**
-- Not detected (входящие статусы из АБС планируются через `src/app/modules/documents/consumers.py` — по `.planning/architecture.md`)
+- Not detected (входящие статусы из АБС планируются через `src/app/modules/documents/consumers.py` — по `instructions/architecture.md`)
 
 **Outgoing:**
 - Доменные события публикуются в event_bus строго после `uow.commit()` (transactional outbox, `AGENTS.md` §4); контракты — `src/app/shared/events.py`. Код не реализован.

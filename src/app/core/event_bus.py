@@ -1,6 +1,6 @@
 """Event Bus: публикация доменных событий после commit (transactional outbox).
 
-См. .planning/architecture.md — core/event_bus.py: публикация событий после commit.
+См. instructions/architecture.md — core/event_bus.py: публикация событий после commit.
 """
 
 from collections.abc import Callable

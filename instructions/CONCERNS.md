@@ -46,7 +46,7 @@ last_mapped_at: 2026-12-09
 
 ## Test Coverage Gaps
 
-Покрыто только живость сервиса (`src/tests/test_health.py`) — для greenfield это норма. Структура `tests/unit/` + `tests/integration/` заводится вместе с первым модулем (регламент: `.planning/architecture.md` §13).
+Покрыто только живость сервиса (`src/tests/test_health.py`) — для greenfield это норма. Структура `tests/unit/` + `tests/integration/` заводится вместе с первым модулем (регламент: `instructions/architecture.md` §13).
 
 ---
 

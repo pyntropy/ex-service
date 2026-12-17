@@ -1,6 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "instructions": ["AGENTS.md", ".planning/architecture.md"],
+  "instructions": ["AGENTS.md", "instructions/architecture.md", "instructions/codebase-architecture.md", "instructions/CONVENTIONS.md", "instructions/STACK.md", "instructions/STRUCTURE.md", "instructions/TESTING.md", "instructions/INTEGRATIONS.md", "instructions/CONCERNS.md"],
   "agent": {},
   "skill": {},
   "lsp": {

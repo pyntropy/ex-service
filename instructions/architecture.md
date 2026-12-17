@@ -12,10 +12,9 @@
 ├── AGENTS.md                       # Главный документ агента
 ├── docker-compose.yml              # Локальная инфраструктура (Postgres, Keycloak, Valkey)
 ├── opencode.json                   # Конфиг OpenCode (инструкции агента)
-├── .planning/                      # Артефакты GSD
+├── instructions/                   # Инструкции агента (подключены в opencode.json)
 │   ├── architecture.md             # Этот файл: регламент + целевая структура
-│   ├── project-description.md      # Описание проекта: домен, сущности, scope
-│   └── codebase/                   # Карта реального состояния кода (GSD map)
+│   └── *.md                        # Карта реального состояния кода (GSD map)
 └── src/                            # Корень Python-проекта (uv)
     ├── .env.example                # Пример переменных окружения
     ├── pyproject.toml              # Зависимости, линтер, тесты

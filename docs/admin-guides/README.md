@@ -49,6 +49,6 @@ cd src && uv run alembic upgrade head && uv run uvicorn app.main:app
 
 ## Ссылки
 
-- Архитектура: `.planning/architecture.md`
+- Архитектура: `instructions/architecture.md`
 - Черновик проекта: `docs/draft.md`
 - OpenSpec specs: `openspec/specs/`
