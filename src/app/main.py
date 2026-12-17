@@ -20,8 +20,11 @@ from app.core.middleware import RequestIdMiddleware
 from app.core.registry import module_registry
 from app.infrastructure.keycloak.keycloak_adapter import KeycloakAdapter
 from app.infrastructure.keycloak.mock_adapter import MockKeycloakAdapter
+from app.infrastructure.pre_auth.mock_adapter import MockPreAuthAdapter
+from app.infrastructure.pre_auth.valkey_adapter import ValkeyPreAuthAdapter
 from app.modules.authz.ports import KeycloakPort
 from app.modules.authz.public_api import AuthzPublicApiProtocol, create_authz_public_api
+from app.modules.pre_auth.public_api import PreAuthPublicApiProtocol, create_pre_auth_public_api
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
@@ -75,21 +78,28 @@ def discover_routers(app: FastAPI, module_names: list[str]) -> None:
         module_names: имена модулей из discover_modules().
     """
     for name in module_names:
-        module = importlib.import_module(f"{MODULES_PACKAGE}.{name}.router")
-        app.include_router(module.router)
+        try:
+            module = importlib.import_module(f"{MODULES_PACKAGE}.{name}.router")
+            app.include_router(module.router)
+        except ModuleNotFoundError:
+            # У модуля нет router.py — пропускаем (правило 11).
+            continue
 
 
-def wire_contracts(settings: Settings) -> KeycloakAdapter | None:
+def wire_contracts(
+    settings: Settings,
+) -> tuple[KeycloakAdapter | None, ValkeyPreAuthAdapter | None]:
     """Composition root: адаптеры по AUTH_PROVIDER и регистрация контрактов (D-4).
 
     Развилка по типу адаптера выполняется только здесь (правило 7).
 
     Args:
-        settings: настройки приложения (auth_provider, KC_*).
+        settings: настройки приложения (auth_provider, KC_*, VALKEY_URL).
 
     Returns:
-        KeycloakAdapter | None: боевой адаптер (подлежит закрытию при
-        остановке) либо None, если создан mock без ресурсов.
+        tuple[KeycloakAdapter | None, ValkeyPreAuthAdapter | None]:
+        (боевой Keycloak, боевой Valkey pre_auth) — ресурсы, подлежащие
+        закрытию при остановке; mock-адаптеры возвращают None (без ресурсов).
     """
     http_closer: KeycloakAdapter | None = None
     keycloak: KeycloakPort
@@ -99,8 +109,21 @@ def wire_contracts(settings: Settings) -> KeycloakAdapter | None:
     else:
         keycloak = MockKeycloakAdapter()
     module_registry.register_contract(AuthzPublicApiProtocol, create_authz_public_api(keycloak))
+
+    # pre_auth: Valkey — единственный хранилище anonymous-сессий, mock только
+    # в тестах (AUTH_PROVIDER=mock); Valkey-клиент закрывается при остановке.
+    valkey_closer: ValkeyPreAuthAdapter | None = None
+    if settings.auth_provider == "keycloak":
+        pre_auth = ValkeyPreAuthAdapter(settings)
+        valkey_closer = pre_auth
+    else:
+        pre_auth = MockPreAuthAdapter()
+    module_registry.register_contract(
+        PreAuthPublicApiProtocol, create_pre_auth_public_api(pre_auth)
+    )
+
     logger.info("contracts_wired", auth_provider=settings.auth_provider)
-    return http_closer
+    return http_closer, valkey_closer
 
 
 @asynccontextmanager
@@ -119,12 +142,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     logger.info("app_startup", env=settings.app_env, log_format=settings.log_format)
 
     discover_routers(app, discover_modules())
-    http_closer = wire_contracts(settings)
+    http_closer, valkey_closer = wire_contracts(settings)
     try:
         yield
     finally:
         if http_closer is not None:
             await http_closer.aclose()
+        if valkey_closer is not None:
+            await valkey_closer.close()
 
     logger.info("app_shutdown")
 

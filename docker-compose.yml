@@ -96,7 +96,7 @@ services:
 
   # --- Веб-админка Valkey ---
   valkey-admin:
-    image: docker.io/valkey/valkey-admin:0.7.1
+    image: docker.io/valkey/valkey-admin:1.4.0
     container_name: ex-valkey-admin
     environment:
       VALKEY_HOST: valkey
@@ -109,7 +109,74 @@ services:
       valkey:
         condition: service_healthy
 
+  # --- Loki (сбор и хранение логов ex-service) ---
+  # Профиль "logging": поднимается только при docker compose --profile logging up -d
+  loki:
+    image: grafana/loki:3.4.2
+    container_name: ex-loki
+    profiles: ["logging"]
+    ports:
+      - "127.0.0.1:${LOKI_PORT:-3100}:3100"  # только localhost, не наружу
+    volumes:
+      - ./docker/loki/config.yml:/etc/loki/config.yml:ro
+      - loki-data:/loki
+    command: -config.file=/etc/loki/config.yml -config.expand-env=true
+    environment:
+      LOKI_RETENTION_PERIOD: ${LOKI_RETENTION_PERIOD:-720h}  # 30 дней по умолчанию
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3100/ready | grep -q 'ready'"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # --- Promtail (сборщик логов: файл dev / stdout контейнеров prod) ---
+  # Читает src/logs/app.log (dev) и отправляет в Loki.
+  # В prod-режиме (сервис в контейнере) — docker_sd_configs по label ex-service.
+  promtail:
+    image: grafana/promtail:3.4.2
+    container_name: ex-promtail
+    profiles: ["logging"]
+    volumes:
+      - ./docker/promtail/config.yml:/etc/promtail/config.yml:ro
+      - ./src/logs:/logs:ro
+      - promtail-positions:/positions
+    command: -config.file=/etc/promtail/config.yml
+    depends_on:
+      loki:
+        condition: service_healthy
+
+  # --- Grafana (визуализация логов Loki) ---
+  # Доступ: localhost:3000 (для разработки); в prod — VPN/SSO (см. spec grafana-dashboards).
+  # Логин/пароль по умолчанию: admin/admin (задаётся GF_SECURITY_ADMIN_PASSWORD).
+  grafana:
+    image: grafana/grafana:11.4.0
+    container_name: ex-grafana
+    profiles: ["logging"]
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"  # только localhost, не наружу
+    volumes:
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana-data:/var/lib/grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+    depends_on:
+      loki:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health | grep -q 'database'"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
 volumes:
   ex-pg-data:
   kc-pg-data:
   valkey-data:
+  loki-data:
+  promtail-positions:
+  grafana-data:

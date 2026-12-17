@@ -149,16 +149,52 @@ def mask_sensitive(
 _MASKED_FIELDS: frozenset[str] = PII_FIELDS | SECRET_FIELDS
 
 
-def _build_processors() -> list[Any]:
+def add_service_env(
+    logger: Any, method_name: str, event_dict: MutableMapping[str, Any]
+) -> MutableMapping[str, Any]:
+    """Процессор structlog: метки потока Loki — service и env (D-3).
+
+    Подмешивает в каждое событие поля `service="ex-service"` и `env`
+    (dev/prod) до маскирования. Поля присутствуют в любом событии:
+    запрос, фоновая задача, lifespan-событие.
+
+    Аргументы:
+        logger: structlog-logger (игнорируется процессором).
+        method_name: имя уровня логирования (игнорируется).
+        event_dict: событие с полями для рендера.
+
+    Возвращает:
+        MutableMapping[str, Any]: событие с полями service/env.
+    """
+    event_dict.setdefault("service", "ex-service")
+    event_dict.setdefault("env", _CURRENT_ENV)
+    return event_dict
+
+
+# Текущее окружение (dev/prod): выставляется configure_logging() до
+# построения цепочки processors; default — dev (fail-safe).
+_CURRENT_ENV: str = "dev"
+
+# Имя сервиса — метка потока Loki (низкая кардинальность, D-2).
+SERVICE_NAME = "ex-service"
+
+
+def _build_processors(env: str) -> list[Any]:
     """Собирает цепочку processors structlog (явный список в одном месте).
+
+    Аргументы:
+        env: окружение ("dev"/"prod") — подставляется в поле env каждого события.
 
     Возвращает:
         list[Any]: processors для structlog.configure.
     """
+    global _CURRENT_ENV
+    _CURRENT_ENV = env
     return [
         structlog.contextvars.merge_contextvars,
         structlog.processors.add_log_level,
         structlog.processors.TimeStamper(fmt="iso", utc=True),
+        add_service_env,
         mask_sensitive,
         structlog.processors.format_exc_info,
     ]
@@ -179,7 +215,12 @@ def _renderer_for(log_format: str) -> Any:
 
 
 class _FileLogger:
-    """Логгер, дописывающий события в файл (dev-дублирование, D-01)."""
+    """Логгер, дописывающий события в файл (dev-дублирование, D-01).
+
+    Файл создаётся/очищается один раз при инициализации конфигуратора
+    (`configure_logging`), а не при каждом создании логгера — иначе
+    truncate срабатывал бы на каждый вызов factory и стирал файл.
+    """
 
     def __init__(self, file_path: Path) -> None:
         """Сохраняет путь к файлу логов.
@@ -281,20 +322,27 @@ def configure_logging(settings: Settings) -> None:
     """Настраивает structlog: JSON в stdout + dev-дублирование в файл (D-01).
 
     Цепочка processors — явный список: merge_contextvars → add_log_level →
-    TimeStamper → mask_sensitive → format_exc_info → рендерер. В dev-режиме
-    (app_env="dev") события дублируются в logs/app.log; в prod — только stdout.
+    TimeStamper → add_service_env → mask_sensitive → format_exc_info → рендерер.
+    В dev-режиме (app_env="dev") события дублируются в logs/app.log; в prod —
+    только stdout.
 
     Аргументы:
         settings: настройки приложения (log_format, app_env).
     """
-    processors = _build_processors() + [_renderer_for(settings.log_format)]
+    processors = _build_processors(settings.app_env) + [_renderer_for(settings.log_format)]
 
     if settings.app_env == "dev":
+        # Очистка dev-файла при старте: пересоздаём logs/app.log (truncate),
+        # один раз на configure_logging — не в конструкторе _FileLogger
+        # (factory вызывается на каждый логгер, truncate стёр бы файл).
+        dev_log_file = Path("logs/app.log")
+        dev_log_file.parent.mkdir(parents=True, exist_ok=True)
+        dev_log_file.write_text("", encoding="utf-8")
         # Dev: два sink-а — stdout и файл (дублирование для отладки).
         structlog.configure(
             processors=processors,
             wrapper_class=structlog.make_filtering_bound_logger(logging.INFO),
-            logger_factory=_dev_logger_factory(Path("logs/app.log")),
+            logger_factory=_dev_logger_factory(dev_log_file),
             cache_logger_on_first_use=True,
         )
     else:

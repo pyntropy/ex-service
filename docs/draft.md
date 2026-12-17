@@ -12,8 +12,8 @@
   - [1.1 Домен](#11-домен)
   - [1.2 Допущения](#12-допущения)
   - [1.3 Не в scope](#13-не-в-scope)
-- [2. Анонимные flow: единый механизм (регистрация + вход)](#2-анонимные-flow-единый-механизм-регистрация--вход)
-  - [2.1 Модель flow (в Valkey)](#21-модель-flow-в-valkey)
+- [2. Анонимные pre_auth-сессии: единый механизм (регистрация + вход)](#2-анонимные-pre_auth-единый-механизм-регистрация--вход)
+  - [2.1 Модель pre_auth-сессии (в Valkey)](#21-модель-pre_auth-в-valkey)
   - [2.2 OTP](#22-otp)
   - [2.3 Ключи Valkey: именование, scope, key](#23-ключи-valkey-именование-scope-key)
   - [2.4 State-машины](#24-state-машины)
@@ -21,7 +21,7 @@
 - [3. Архитектурное решение](#3-архитектурное-решение)
   - [3.1 Общая схема (BFF + IdP)](#31-общая-схема-bff--idp)
   - [3.2 Слои и модули](#32-слои-и-модули)
-  - [3.3 Анонимный flow в Valkey](#33-анонимный-flow-в-valkey)
+  - [3.3 Анонимный pre_auth в Valkey](#33-анонимный-pre_auth-в-valkey)
   - [3.4 Сессии, токены, Keycloak](#34-сессии-токены-keycloak)
   - [3.5 Перечень методов API](#35-перечень-методов-api)
   - [3.6 Фронтенд (контракт для Vue-проекта)](#36-фронтенд-контракт-для-vue-проекта)
@@ -62,7 +62,7 @@
   - [7.6 Слабые пароли](#76-слабые-пароли)
   - [7.7 XSS и хранение токенов](#77-xss-и-хранение-токенов)
   - [7.8 Перехват токенов (MITM)](#78-перехват-токенов-mitm)
-  - [7.9 Session fixation / подмена flow](#79-session-fixation--подмена-flow)
+  - [7.9 Session fixation / подмена pre_auth](#79-session-fixation--подмена-pre_auth)
   - [7.10 Аудит и расследования](#710-аудит-и-расследования)
   - [7.11 Keycloak как единая точка отказа](#711-keycloak-как-единая-точка-отказа)
   - [7.12 Распределённая транзакция (Keycloak + Postgres)](#712-распределённая-транзакция-keycloak--postgres)
@@ -79,13 +79,13 @@
 
 ## 0. TL;DR
 
-- **Анонимное состояние — только в кеше (Valkey).** И регистрация, и вход — ephemeral flow-машина в кеше: состояние шагов, OTP-хеши, счётчики попыток, IP-блоки. Всё живёт по TTL. **В БД на публичных ручках не пишется ничего** — перебор паролей или боты не могут нагрузить Postgres.
+- **Анонимное состояние — только в кеше (Valkey).** И регистрация, и вход — ephemeral pre_auth-машина в кеше: состояние шагов, OTP-хеши, счётчики попыток, IP-блоки. Всё живёт по TTL. **В БД на публичных ручках не пишется ничего** — перебор паролей или боты не могут нагрузить Postgres.
 - **В БД пишем только два типа записей:**
   1. **Успех:** регистрация → `users` + `auth_sessions`; вход → `auth_sessions`.
   2. **Решения защиты:** `security_events` — `ip_blocked`, `account_locked`, `account_unlocked`, risk-alert. Асинхронно и **только по триггеру** (сработал порог / блокировка / разблокировка), а не на каждый инцидент.
 - **Сырые события (каждая попытка, каждый отказ) — в структурные логи (Loki), не в БД.** Дёшево, ищется в Grafana, не блокирует запрос.
 - **Вход — всегда с OTP** (решение): пароль → OTP → сессия. Один канал — SMS.
-- **Регистрация и вход — одна страница на фронте** (`/registration`, `/login`), переиспользуют OTP-компоненты. На бэкенде — два неймспейса, но общий механизм anonymous flow в кеше (`type: registration | login`).
+- **Регистрация и вход — одна страница на фронте** (`/registration`, `/login`), переиспользуют OTP-компоненты. На бэкенде — два неймспейса, но общий механизм anonymous pre_auth в кеше (`type: registration | login`).
 - **Учётки и пароли — только в Keycloak.** ex-service держит локальный профиль `users` (зеркало IdP, создаётся при регистрации).
 - **Email-OTP отправляет Keycloak** (свой realm SMTP), телефонный — SMS-шлюз ex-service.
 - **Сессии Keycloak ↔ `auth_sessions` связываются через `sid`** — один источник истины по активным сессиям, `auth_sessions` — журнал и UI.
@@ -113,7 +113,7 @@
 | A5 | В БД пишем только успехи и решения защиты (асинхронно, по триггеру) | БД — для персистентных артефактов, не для потока инцидентов |
 | A6 | Сырые события (все попытки/отказы) — в структурные логи (Loki), не в БД | Дёшево, не блокирует, расследование через Grafana/LogQL |
 | A7 | ex-service — BFF: Vue не общается с Keycloak напрямую | Keycloak закрыт извне, единый аудит и формат ошибок |
-| A8 | Valkey — только ephemeral-состояние и rate-limit; потеря незавершённого flow при рестарте приемлема | Простота; пользователь начинает заново |
+| A8 | Valkey — только ephemeral-состояние и rate-limit; потеря незавершённого pre_auth при рестарте приемлема | Простота; пользователь начинает заново |
 | A9 | Регистрация завершается без верификации банком, статус `pending_verification` | Верификация анкеты — отдельный ручной процесс |
 | A10 | **Вход всегда с OTP (SMS)** | Решение Q5; единый предсказуемый UX, выше стойкость к утечке паролей |
 | A11 | **Email-OTP — Keycloak (realm SMTP), SMS-OTP — шлюз ex-service** | Решение Q3; Keycloak умеет email-OTP из коробки, SMS — вне его зоны |
@@ -129,51 +129,51 @@
 
 ---
 
-## 2. Анонимные flow: единый механизм (регистрация + вход)
+## 2. Анонимные pre_auth-сессии: единый механизм (регистрация + вход)
 
-И регистрация, и вход — это **anonymous flow**: многошаговая state-машина под unidentified-пользователем. Механизм общий, типы разные.
+И регистрация, и вход — это **anonymous pre_auth**: многошаговая state-машина под unidentified-пользователем. Механизм общий, типы разные.
 
-### 2.1 Модель flow (в Valkey)
+### 2.1 Модель pre_auth-сессии (в Valkey)
 
-Один flow = одна запись в кеше (hash):
+Один pre_auth = одна запись в кеше (hash):
 
 ```
-flow:{flow_id}                          hash, TTL 30 мин sliding
+pre_auth:{pre_auth_id}                          hash, TTL 30 мин sliding
 ```
 
 | Поле | Тип | Обязательное | Описание |
 |------|-----|--------------|----------|
-| `type` | string | Да | Тип flow: `registration` или `login`. Определяет state-машину |
+| `type` | string | Да | Тип pre_auth: `registration` или `login`. Определяет state-машину |
 | `step` | string | Да | Текущий шаг state-машины. Registration: `email`, `email_verified`, `phone`, `phone_verified`. Login: `otp_pending`. После завершения — `completed` |
-| `status` | string | Да | `active` (в процессе), `completed` (успех), `failed` (ошибка). Flow с `status != active` не принимает новые шаги |
+| `status` | string | Да | `active` (в процессе), `completed` (успех), `failed` (ошибка). pre_auth с `status != active` не принимает новые шаги |
 | `email_enc` | string | Нет (registration) | Зашифрованный email (Fernet, ключ из env). Нужен для resend и отправки. Затирается после `completed` |
 | `phone_enc` | string | Нет (registration) | Зашифрованный телефон. Аналогично email |
 | `email_verified` | bool | Нет (registration) | `true` после успешной проверки email-OTP |
 | `phone_verified` | bool | Нет (registration) | `true` после успешной проверки SMS-OTP |
 | `login_hash` | string | Нет (login) | HMAC-SHA256 от логина (email/телефон). Нужен для account-rate-limit (`rl:acct:{HMAC_LOGIN}`). Без самого логина — только хеш |
 | `keycloak_sid` | string | Нет (login) | `sid` из claims Keycloak-сессии. Заполняется после успешного password grant (до OTP). Сохраняется в `auth_sessions.keycloak_sid` при создании сессии |
-| `ip` | string | Да | IP клиента при создании flow. Для аудита и rate-limit |
+| `ip` | string | Да | IP клиента при создании pre_auth. Для аудита и rate-limit |
 | `user_agent` | string | Да | User-Agent клиента. Для аудита |
-| `created_at` | timestamp | Да | Когда создан flow |
+| `created_at` | timestamp | Да | Когда создан pre_auth |
 | `updated_at` | timestamp | Да | Когда последний раз обновлялся (sliding TTL) |
 
-**TTL:** 30 минут, **sliding** — `EXPIRE` обновляется на каждое действие (шаг, OTP-проверка). Если 30 минут нет активности — ключ исчезает из Valkey, flow считается истёкшим.
+**TTL:** 30 минут, **sliding** — `EXPIRE` обновляется на каждое действие (шаг, OTP-проверка). Если 30 минут нет активности — ключ исчезает из Valkey, pre_auth считается истёкшим.
 
-**Ключ `flow:{flow_id}`:**
-- `{flow_id}` — UUID v7, генерируется сервером при создании flow.
-- Уходит клиенту в HttpOnly cookie: `reg_flow` (регистрация) или `login_flow` (вход).
+**Ключ `pre_auth:{pre_auth_id}`:**
+- `{pre_auth_id}` — UUID v7, генерируется сервером при создании pre_auth.
+- Уходит клиенту в HttpOnly cookie: `reg_pre_auth` (регистрация) или `login_pre_auth` (вход).
 - Сервер по cookie находит запись в кеше и проверяет `step` / `status`.
 
-**Две cookie:** `reg_flow` и `login_flow` — чтобы регистрация и вход в разных вкладках не перетёрли друг друга (у каждого flow свой `flow_id`).
+**Две cookie:** `reg_pre_auth` и `login_pre_auth` — чтобы регистрация и вход в разных вкладках не перетёрли друг друга (у каждого pre_auth свой `pre_auth_id`).
 
 ### 2.2 OTP
 
-**Email-канал (регистрация):** отправляет **Keycloak** — realm с настроенным SMTP, встроенный email-OTP (Action → Verify Email / Execute Actions). ex-service создаёт flow и дёргает Keycloak-провайдер. Плюс: Keycloak сам хранит состояние проверки, стандартный механизм, минимум своего кода.
+**Email-канал (регистрация):** отправляет **Keycloak** — realm с настроенным SMTP, встроенный email-OTP (Action → Verify Email / Execute Actions). ex-service создаёт pre_auth и дёргает Keycloak-провайдер. Плюс: Keycloak сам хранит состояние проверки, стандартный механизм, минимум своего кода.
 
-**Телефонный канал (регистрация) и вход:** **SMS-шлюз ex-service** (Keycloak SMS не умеет). OTP генерирует ex-service, хранит хеш в Valkey (ниже), отправляет через SMS-провайдера (Q16 — выбрать).
+**Телефонный канал (регистрация) и вход:** **SMS-шлюз ex-service** (Keycloak SMS не умеет). OTP генерирует ex-service, хранит хеш в Valkey (ниже), отправляет через SMS-провайдера (Q16 — решено: mock-адаптер сейчас, боевой провайдер позже).
 
 ```
-otp:{flow_id}:{channel}                 hash, TTL 5 мин
+otp:{pre_auth_id}:{channel}                 hash, TTL 5 мин
 ```
 
 | Поле | Тип | Обязательное | Описание |
@@ -186,15 +186,15 @@ otp:{flow_id}:{channel}                 hash, TTL 5 мин
 
 **TTL ключа:** 5 минут (жёсткий, не sliding). После истечения ключ исчезает из Valkey — код больше не проверяется.
 
-**Ключ `otp:{flow_id}:{channel}`:**
-- `{flow_id}` — тот же UUID v7, что и у flow. OTP привязан к конкретному flow.
-- `{channel}` — `email` или `phone`. Один flow может иметь два канала (email + phone) — два независимых OTP.
+**Ключ `otp:{pre_auth_id}:{channel}`:**
+- `{pre_auth_id}` — тот же UUID v7, что и у pre_auth. OTP привязан к конкретному pre_auth.
+- `{channel}` — `email` или `phone`. Один pre_auth может иметь два канала (email + phone) — два независимых OTP.
 
 **Resend (повторная отправка):** перезаписывает ту же запись — новый `code_hash`, `attempts = 0`, новый `sent_at` / `expires_at`, новый TTL. Старый код становится недействительным.
 
 **Проверка:** argon2 verify (constant-time по построению). Провал → `attempts++`, лог в Loki. Успех → ключ удаляется из Valkey (код больше не нужен).
 
-**ПДн в flow:** email/телефон хранятся **зашифрованными на приложении** (Fernet, ключ из env). Valkey только во внутренней сети с AUTH, без RDB/AOF-дампа для этих ключей. В логах и БД — только HMAC-хеши.
+**ПДн в pre_auth:** email/телефон хранятся **зашифрованными на приложении** (Fernet, ключ из env). Valkey только во внутренней сети с AUTH, без RDB/AOF-дампа для этих ключей. В логах и БД — только HMAC-хеши.
 
 ### 2.3 Ключи Valkey: именование, scope, key
 
@@ -206,32 +206,32 @@ otp:{flow_id}:{channel}                 hash, TTL 5 мин
 - `HMAC_LOGIN(x)` — HMAC-SHA256 от нормализованного логина (email или телефон, lowercase).
 - `IP` — реальный IP клиента (из `X-Forwarded-For` за прокси / напрямую, в зависимости от деплоя). Нормализуется до строки.
 
-#### Flow (состояние регистрации/входа)
+#### pre_auth (состояние регистрации/входа)
 
 ```
-flow:{flow_id}                          hash, TTL 30 мин sliding
+pre_auth:{pre_auth_id}                          hash, TTL 30 мин sliding
 ```
 
 | Компонент | Что это | Откуда берётся |
 |-----------|---------|----------------|
-| `flow` | Префикс — тип сущности | Константа в коде |
-| `{flow_id}` | UUID v7, серверный идентификатор flow | Генерируется при создании flow (шаг 1 регистрации / шаг 1 входа). Уходит клиенту в HttpOnly cookie (`reg_flow` / `login_flow`). По cookie сервер находит нужную запись |
+| `pre_auth` | Префикс — тип сущности | Константа в коде |
+| `{pre_auth_id}` | UUID v7, серверный идентификатор pre_auth | Генерируется при создании pre_auth (шаг 1 регистрации / шаг 1 входа). Уходит клиенту в HttpOnly cookie (`reg_pre_auth` / `login_pre_auth`). По cookie сервер находит нужную запись |
 
-**Как «узнаём, что это тот же пользователь»:** flow привязан к cookie. Один браузер → один `flow_id` → одна запись в кеше. Если пользователь открыл новую вкладку — новый `flow_id`, новый flow (независимые регистрации/входы не мешают друг другу).
+**Как «узнаём, что это тот же пользователь»:** pre_auth привязан к cookie. Один браузер → один `pre_auth_id` → одна запись в кеше. Если пользователь открыл новую вкладку — новый `pre_auth_id`, новый pre_auth (независимые регистрации/входы не мешают друг другу).
 
 #### OTP (вызовы одноразовых кодов)
 
 ```
-otp:{flow_id}:{channel}                 hash, TTL 5 мин
+otp:{pre_auth_id}:{channel}                 hash, TTL 5 мин
 ```
 
 | Компонент | Что это | Откуда берётся |
 |-----------|---------|----------------|
 | `otp` | Префикс | Константа |
-| `{flow_id}` | UUID v7 flow | Тот же, что у flow — OTP привязан к конкретному flow |
+| `{pre_auth_id}` | UUID v7 pre_auth | Тот же, что у pre_auth — OTP привязан к конкретному pre_auth |
 | `{channel}` | `email` или `phone` | Константа в коде: на шаге email → `email`, на шаге phone → `phone` |
 
-**Зачем `flow_id` в ключе:** один flow может иметь два канала (email и phone) — два независимых OTP. Ключ `otp:{flow_id}:email` и `otp:{flow_id}:phone` не пересекаются.
+**Зачем `pre_auth_id` в ключе:** один pre_auth может иметь два канала (email и phone) — два независимых OTP. Ключ `otp:{pre_auth_id}:email` и `otp:{pre_auth_id}:phone` не пересекаются.
 
 #### Rate-limit счётчики
 
@@ -243,7 +243,7 @@ rl:{operation}:{identifier}     счётчик (INCR), TTL = окно сброс
 
 | Operation | Identifier | Что считаем | Окно | Порог | Когда используется |
 |-----------|-----------|-------------|------|-------|--------------------|
-| `ip:flows` | `IP` | Созданий flow с одного IP | 1 час | 5 | Шаги 1, 3 регистрации, шаг 1 входа — перед созданием flow |
+| `ip:flows` | `IP` | Созданий pre_auth с одного IP | 1 час | 5 | Шаги 1, 3 регистрации, шаг 1 входа — перед созданием pre_auth |
 | `ip:otp` | `IP` | OTP-запросов с одного IP | 1 час | 3 | Шаги 1, 3 регистрации, шаг 1 входа — перед отправкой OTP |
 | `ip:logins` | `IP` | Попыток входа (password grant) с одного IP | 1 мин | 5 | Шаг 1 входа — перед password grant |
 | `acct` | `HMAC_LOGIN(login)` | Неудачных логинов на одну учётку | 1 час | 10 | Шаг 1 входа — после провала password grant |
@@ -251,14 +251,14 @@ rl:{operation}:{identifier}     счётчик (INCR), TTL = окно сброс
 | `phone` | `HMAC_PHONE(phone)` | Phone-OTP запросов на один телефон | 1 час | 3 | Шаг 3 регистрации — перед отправкой SMS-OTP |
 
 **Почему `operation` — это составная часть ключа, а не отдельный scope:**
-- Разные операции имеют **разные пороги и окна** (5 flow/час, 3 OTP/час, 5 логинов/мин).
-- Один и тот же IP может одновременно: создавать flow (лимит 5/час), отправлять OTP (лимит 3/час), пытаться войти (лимит 5/мин).
+- Разные операции имеют **разные пороги и окна** (5 pre_auth/час, 3 OTP/час, 5 логинов/мин).
+- Один и тот же IP может одновременно: создавать pre_auth (лимит 5/час), отправлять OTP (лимит 3/час), пытаться войти (лимит 5/мин).
 - Если бы ключ был `rl:ip:{IP}` — все три счётчика конфликтуют (один ключ, три порога).
 - Поэтому `operation` включает и тип, и объект: `ip:flows`, `ip:otp`, `ip:logins` — три независимых счётчика для одного IP.
 
 **Примеры ключей в runtime:**
 ```
-rl:ip:flows:1.2.3.4             → счётчик созданий flow с IP 1.2.3.4 за час (порог 5)
+rl:ip:flows:1.2.3.4             → счётчик созданий pre_auth с IP 1.2.3.4 за час (порог 5)
 rl:ip:otp:1.2.3.4               → счётчик OTP-запросов с IP 1.2.3.4 за час (порог 3)
 rl:ip:logins:1.2.3.4            → счётчик попыток входа с IP 1.2.3.4 за минуту (порог 5)
 rl:acct:a1b2c3d4...             → счётчик неудачных логинов для учётки с HMAC a1b2c3d4... за час (порог 10)
@@ -294,10 +294,10 @@ block:acct:{HMAC_LOGIN}        строка (значение = причина),
 
 | Ключ | Тип | TTL | Назначение |
 |------|-----|-----|------------|
-| `flow:{flow_id}` | hash | 30 мин sliding | Состояние регистрации/входа |
-| `otp:{flow_id}:email` | hash | 5 мин | Email-OTP (hash кода, attempts) |
-| `otp:{flow_id}:phone` | hash | 5 мин | Phone-OTP |
-| `rl:ip:flows:{IP}` | counter | 1 час | Лимит созданий flow с IP (порог 5) |
+| `pre_auth:{pre_auth_id}` | hash | 30 мин sliding | Состояние регистрации/входа |
+| `otp:{pre_auth_id}:email` | hash | 5 мин | Email-OTP (hash кода, attempts) |
+| `otp:{pre_auth_id}:phone` | hash | 5 мин | Phone-OTP |
+| `rl:ip:flows:{IP}` | counter | 1 час | Лимит созданий pre_auth с IP (порог 5) |
 | `rl:ip:otp:{IP}` | counter | 1 час | Лимит OTP-запросов с IP (порог 3) |
 | `rl:ip:logins:{IP}` | counter | 1 мин | Лимит попыток входа с IP (порог 5) |
 | `rl:acct:{HMAC_LOGIN}` | counter | 1 час | Лимит неудачных логинов на учётку (порог 10) |
@@ -308,7 +308,7 @@ block:acct:{HMAC_LOGIN}        строка (значение = причина),
 
 **Schema:** `rl:{operation}:{identifier}` — где `{operation}` может быть составным (`ip:flows`, `ip:otp`, `ip:logins`) или простым (`acct`, `email`, `phone`). Это позволяет иметь несколько независимых счётчиков для одного IP с разными порогами и окнами.
 
-- **Rate-limit проверяется ДО любой записи и до дорогих операций** (создание flow, отправка OTP, password grant).
+- **Rate-limit проверяется ДО любой записи и до дорогих операций** (создание pre_auth, отправка OTP, password grant).
 - Middleware проверяет `block:ip:{IP}` перед любой публичной ручкой → заблокированный IP получает `429`.
 - **Valkey недоступен → public-эндпоинты отдают `503` (fail-closed).** Для банка лучше временно отказать, чем разрешить неограниченный перебор. Сценарий — раздел 5.11.
 
@@ -329,7 +329,7 @@ password ──fail──> (счётчик неудач, лог)
 
 | Событие | В БД? | Куда |
 |---------|-------|------|
-| Создание flow, каждый шаг, OTP-sent/verified/failed | **Нет** — только логи (Loki) + Valkey | — |
+| Создание pre_auth, каждый шаг, OTP-sent/verified/failed | **Нет** — только логи (Loki) + Valkey | — |
 | Rate-limit сработал (но блокировки нет) | Нет — логи | — |
 | **Успешная регистрация** | Да | `users` + `auth_sessions` (+ audit-событие) |
 | **Успешный вход** | Да | `auth_sessions` (+ audit-событие) |
@@ -348,7 +348,7 @@ password ──fail──> (счётчик неудач, лог)
 [Vue SPA] ──HTTPS──> [ex-service (BFF)] ──внутренняя сеть──> [Keycloak (IdP)]
                           │                                      │
                           ├── Postgres (users, auth_sessions, security_events)
-                          ├── Valkey (flow, OTP, rate-limit, IP-блоки)
+                          ├── Valkey (pre_auth, OTP, rate-limit, IP-блоки)
                           └── Loki (структурные логи)
 ```
 
@@ -357,20 +357,25 @@ password ──fail──> (счётчик неудач, лог)
 
 ### 3.2 Слои и модули
 
+- **Модуль `pre_auth` (модуль-механизм):** единый механизм anonymous-сессий (Valkey): создание/шаги/завершение, cookie `reg_pre_auth`/`login_pre_auth`, state-машины registration/login. Порт `PreAuthPort`, public API `PreAuthPublicApiProtocol` — другие модули (registration, authz) зависят от протокола, не от реализации.
+  - **Что это за модуль:** механический, не бизнесовый — как `audit/` (тоже не бизнес-домен, а инфраструктура аудита). Отличие от `audit`: данные ephemeral, живут только в Valkey по TTL, в БД ничего не пишется (A4/A8).
+  - **Потребители:** `registration`, `authz` — только через `PreAuthPublicApiProtocol`, прямой импорт запрещён (правило 2 регламента).
+  - **Границы:** не содержит доменных правил регистрации/входа (проверка email, валидация пароля, создание пользователя в Keycloak) — только контейнер состояния и переходы шагов. Доменная логика — в модулях-потребителях.
+  - **State-машины:** `registration`: `email → email_verified → phone → phone_verified → completed`; `login`: `otp_pending → completed`. Переходы шагов — техническая механика, не домен.
 - **Модуль `registration`:** 5 use case'ов (email, email/verify, phone, phone/verify, profile). Email-OTP через Keycloak, SMS-OTP через шлюз.
 - **Модуль `authz`:** login (пароль → **всегда SMS-OTP**), login/verify, refresh, logout, rate-limit.
 - **OTP-сервис:** генерация (SMS-канал), argon2id-хеш, лимиты попыток, resend, отправка (async). Email-канал — через Keycloak.
 - **Rate-limit + IP-блоки:** Valkey-счётчики до дорогих операций; middleware проверки блока; fail-closed (сценарий 5.11).
 - **Интеграция Keycloak:** admin-адаптер (создание пользователя, credentials, атрибуты, поиск по email/телефон), email-OTP провайдер, password/refresh grant, revocation, закрытие сессии по `sid`. Боевой + mock.
-- **Порты:** `KeycloakAdminPort`, `OtpPort`, `RateLimitPort`, `FlowStorePort`, `SmsPort` (+ mock-адаптеры).
+- **Порты:** `PreAuthPort`, `KeycloakAdminPort`, `OtpPort`, `RateLimitPort`, `SmsPort` (+ mock-адаптеры).
 - **События/аудит:** `UserRegisteredEvent`, `LoginSucceededEvent`, `LoginFailedEvent`, security-вердикты.
 
-### 3.3 Анонимный flow в Valkey
+### 3.3 Анонимный pre_auth в Valkey
 
-Единый механизм для регистрации и входа — см. раздел 2 (модель flow, OTP, ключи Valkey, state-машины). Отличия типов:
+Единый механизм для регистрации и входа — см. раздел 2 (Модель pre_auth-сессии, OTP, ключи Valkey, state-машины). Отличия типов:
 
-- **Registration:** state-машина `email → email_verified → phone → phone_verified → completed`; два канала OTP (email + phone); cookie `reg_flow`.
-- **Login:** state-машина `otp_pending → completed`; один канал (SMS); cookie `login_flow`; в flow хранится `login_hash` и `keycloak_sid`.
+- **Registration:** state-машина `email → email_verified → phone → phone_verified → completed`; два канала OTP (email + phone); cookie `reg_pre_auth`.
+- **Login:** state-машина `otp_pending → completed`; один канал (SMS); cookie `login_pre_auth`; в pre_auth хранится `login_hash` и `keycloak_sid`.
 
 ### 3.4 Сессии, токены, Keycloak
 
@@ -378,7 +383,7 @@ password ──fail──> (счётчик неудач, лог)
 
 | Компонент | Хранение | TTL | Назначение |
 |-----------|----------|-----|------------|
-| Анонимный flow (регистрация/вход) | Valkey | 30 мин sliding / OTP 5 мин | State-машина, OTP, счётчики |
+| Анонимный pre_auth (регистрация/вход) | Valkey | 30 мин sliding / OTP 5 мин | State-машина, OTP, счётчики |
 | IP-блоки и rate-limit | Valkey | минуты/часы | Анти-бот |
 | Активная сессия | Postgres `auth_sessions` | 30 мин неактивности / 24 ч абсолютных | Журнал, контроль, revoke, UI «мои устройства» |
 | Access-токен (JWT) | Keycloak, фронтенд в памяти | 5 мин | API-доступ |
@@ -449,7 +454,7 @@ Vue не общается с Keycloak напрямую. Все auth/registration
 | Вердикты защиты (блокировки IP/учётки) | **`security_events`** (Postgres) |
 | Итоги: кто вошёл, с каких устройств, активные сессии | **`auth_sessions`** (Postgres) |
 | Существование IdP-сессии, её `sid`, токены | **Keycloak Admin** (UserSession) + логи |
-| Регистрация: шаги, OTP, отказы | **Loki** (flow-события) + **Keycloak** (создание пользователя) |
+| Регистрация: шаги, OTP, отказы | **Loki** (pre_auth-события) + **Keycloak** (создание пользователя) |
 | Пароль/credentials | **Только Keycloak** (хеш), в ex-service/логах нет |
 
 **Сценарий «расследуем инцидент»:** Loki (что происходило, таймлайн) → `security_events` (какие блокировки сработали) → `auth_sessions` (какие сессии созданы/отозваны) → Keycloak Admin (UserSession по `sid`, история аутентификаций).
@@ -458,7 +463,7 @@ Vue не общается с Keycloak напрямую. Все auth/registration
 
 | Метод | Путь | Описание |
 |-------|------|----------|
-| POST | `/api/v1/registration/email` | Запрос email-OTP, создание flow |
+| POST | `/api/v1/registration/email` | Запрос email-OTP, создание pre_auth |
 | POST | `/api/v1/registration/email/verify` | Подтверждение email OTP |
 | POST | `/api/v1/registration/phone` | Запрос SMS-OTP на телефон |
 | POST | `/api/v1/registration/phone/verify` | Подтверждение телефон OTP |
@@ -474,8 +479,8 @@ Vue не общается с Keycloak напрямую. Все auth/registration
 ### 3.6 Фронтенд (контракт для Vue-проекта)
 
 - `/registration` и `/login` — на одной странице/разделе, переиспользуют компоненты OTP-шага.
-- Регистрация: 5 шагов, cookie `reg_flow`.
-- Вход: 2 шага (пароль → SMS-OTP, **всегда**), cookie `login_flow`.
+- Регистрация: 5 шагов, cookie `reg_pre_auth`.
+- Вход: 2 шага (пароль → SMS-OTP, **всегда**), cookie `login_pre_auth`.
 - Токены: access в памяти, refresh в HttpOnly cookie.
 - Все ошибки — формат `{"error": {"code", "message", "request_id"}}`; UI мапит `code` на сообщения.
 - UI-детали (верстка, таймеры OTP, resend) — в отдельном Vue-проекте, здесь только контракты.
@@ -538,9 +543,9 @@ Vue не общается с Keycloak напрямую. Все auth/registration
 | id | uuid | Нет | PK, UUID v7 |
 | created_at | timestamptz | Нет | |
 | event_type | security_event_type | Нет | Тип вердикта (см. ниже) |
-| subject_type | subject_type | Нет | `ip` / `account` / `flow` |
+| subject_type | subject_type | Нет | `ip` / `account` / `pre_auth` |
 | ip_address | inet | **Нет** | IP клиента. **NOT NULL**: каждый вердикт защиты привязан к IP — это и есть объект анализа/блока. Для account-вердиктов IP — источник атаки. Nullable не нужен |
-| subject_hash | bytea | Да | HMAC учётки/flow (для account/flow-вердиктов) |
+| subject_hash | bytea | Да | HMAC учётки/pre_auth (для account/pre_auth-вердиктов) |
 | reason | text | Нет | Человекочитаемая причина |
 | details | jsonb | Да | Счётчики, порог, окно |
 | blocked_until | timestamptz | Да | До какой времени действует блок |
@@ -550,17 +555,17 @@ Vue не общается с Keycloak напрямую. Все auth/registration
 
 | Значение | Когда |
 |----------|-------|
-| ip_blocked | Сработал порог по IP (flow/час, OTP-отказы, login-попытки) → блок на N минут |
+| ip_blocked | Сработал порог по IP (pre_auth/час, OTP-отказы, login-попытки) → блок на N минут |
 | ip_unblocked | Блок истёк или снят вручную (админ-ручка) |
 | account_locked | Превышен порог неудачных логинов на учётку |
 | account_unlocked | Разблокировка (админ-ручка) |
-| risk_alert | Аномальный паттерн (много flow, мало завершений; бот-сигнатура) |
+| risk_alert | Аномальный паттерн (много pre_auth, мало завершений; бот-сигнатура) |
 | manual_block | Действие админа |
 
 **Триггеры записи (когда «сигнал взлома» matures в вердикт):**
 - Превышен rate-limit порог → решение блока → `block:ip:{ip}` в Valkey (TTL) + асинхронный `security_events.ip_blocked`.
 - Порог неудачных логинов на учётку → `account_locked` (+ блокировка в Keycloak).
-- Паттерн «много flow / мало успешных завершений» → `risk_alert` + алерт.
+- Паттерн «много pre_auth / мало успешных завершений» → `risk_alert` + алерт.
 - Админ снял блок (ручка) → `account_unlocked` / `ip_unblocked`.
 
 **Индексы:** `(created_at)`; `(ip_address, created_at)`; `(subject_hash)`. **Без FK** — таблица переживает всё.
@@ -569,7 +574,7 @@ Vue не общается с Keycloak напрямую. Все auth/registration
 
 ### 4.4 Чего НЕ будет
 
-- Таблиц anonymous flow / registration_flows / registration_otps / registration_attempts — всё это ephemeral в Valkey и логах.
+- Таблиц anonymous pre_auth / registration_flows / registration_otps / registration_attempts — всё это ephemeral в Valkey и логах.
 - Анонимных сессий в `auth_sessions`.
 - Таблицы паролей/credentials (пароль только в Keycloak).
 - Синхронной записи на публичных ручках (кроме успехов и асинхронных вердиктов).
@@ -585,22 +590,22 @@ Vue не общается с Keycloak напрямую. Все auth/registration
   │ 1. POST /registration/email │                        │               │                │
   ├────────────────────────────>│ rate limit ────────────┼──────────────>│                │
   │                             │ проверка email ───────>│               │                │
-  │                             │ flow + email-OTP ──────┼──────────────>│ (KC шлёт email)│
+  │                             │ pre_auth + email-OTP ──────┼──────────────>│ (KC шлёт email)│
   │                             │ отправка SMS (async)   │               │                │
-  │ 201 + cookie reg_flow       │                        │               │                │
+  │ 201 + cookie reg_pre_auth       │                        │               │                │
   │<────────────────────────────┤                        │               │                │
   │ 2. POST /registration/email/verify                    │               │                │
   ├────────────────────────────>│ OTP verify (KC) ───────>│               │                │
   │ 200 {step: phone}           │                        │               │                │
   │<────────────────────────────┤                        │               │                │
-  │ 3. POST /registration/phone │ flow + SMS-OTP ────────┼──────────────>│                │
+  │ 3. POST /registration/phone │ pre_auth + SMS-OTP ────────┼──────────────>│                │
   │ 4. POST /registration/phone/verify                   │               │                │
   │ 5. POST /registration/profile │ валидация ФИО/пароль │               │                │
   ├────────────────────────────>│ создать пользователя ─>│               │                │
   │                             │ credentials + атрибуты │               │                │
   │                             │ INSERT users ──────────┼───────────────┼───────────────>│
   │                             │ INSERT auth_sessions ──┼───────────────┼───────────────>│
-  │                             │ flow → completed (кеш) │               │                │
+  │                             │ pre_auth → completed (кеш) │               │                │
   │                             │ audit-событие (async)  │               │                │
   │ 201 + refresh cookie        │                        │               │                │
   │<────────────────────────────┤                        │               │                │
@@ -612,9 +617,9 @@ Vue не общается с Keycloak напрямую. Все auth/registration
 **Тело:** `{ "email": "user@company.ru" }`
 
 1. Валидация формата email (Pydantic `EmailStr`).
-2. **Rate limit (Valkey, до всего остального):** ≤ 3 OTP-запросов/час на email; ≤ 5 flow-созданий/час на IP. Превышение → `429`.
+2. **Rate limit (Valkey, до всего остального):** ≤ 3 OTP-запросов/час на email; ≤ 5 pre_auth-созданий/час на IP. Превышение → `429`.
 3. Проверка занятости email в Keycloak (admin API). **Занят → `201` с тем же ответом, что и при успехе** (никаких признаков регистрации email — решение Q1, user enumeration закрыт). Факт занятости — только в лог.
-4. Создание flow в Valkey: `type=registration`, `step=email`, email (шифр.), IP, UA, TTL 30 мин. Set-Cookie `reg_flow`.
+4. Создание pre_auth в Valkey: `type=registration`, `step=email`, email (шифр.), IP, UA, TTL 30 мин. Set-Cookie `reg_pre_auth`.
 5. Email-OTP: через Keycloak (realm SMTP). Если email занят — OTP не отправляем, но ответ тот же (`201`).
 
 **Ответ:** `201 { "step": "email_otp_sent" }` + cookie.
@@ -624,7 +629,7 @@ Vue не общается с Keycloak напрямую. Все auth/registration
 
 **Тело:** `{ "code": "123456" }`
 
-1. Flow из cookie: `status=active`, `step=email`, TTL не истёк — иначе `403 flow_expired` / `409 invalid_step`.
+1. pre_auth из cookie: `status=active`, `step=email`, TTL не истёк — иначе `403 flow_expired` / `409 invalid_step`.
 2. OTP: проверить TTL и `attempts < max_attempts`.
 3. Проверка кода (Keycloak verify-email). Успех → `email_verified=true`, `step=email_verified`, sliding TTL. Провал → `attempts++`, лог; исчерпан → нужен resend (шаг 1).
 
@@ -635,7 +640,7 @@ Vue не общается с Keycloak напрямую. Все auth/registration
 
 **Тело:** `{ "phone": "+79991234567" }`
 
-1. Валидация E.164. 2. Rate limit. 3. Проверка занятости телефона в Keycloak (занят → тот же `201`, что и успех). 4. `UPDATE flow`: телефон, `step=phone`. 5. SMS-OTP канала `phone` (ex-service → SMS-шлюз, async).
+1. Валидация E.164. 2. Rate limit. 3. Проверка занятости телефона в Keycloak (занят → тот же `201`, что и успех). 4. `UPDATE pre_auth`: телефон, `step=phone`. 5. SMS-OTP канала `phone` (ex-service → SMS-шлюз, async).
 
 **Ответ:** `201 { "step": "phone_otp_sent" }`.
 
@@ -660,27 +665,27 @@ Vue не общается с Keycloak напрямую. Все auth/registration
 - Валидация каждого поля: только буквы/дефисы/пробелы, ≤ 128 символов, без цифр; суммарная длина ≤ 256.
 
 **Логика:**
-1. Flow из cookie: `status=active`, `step=phone_verified` (оба канала подтверждены) — иначе `403 flow_expired` / `409 invalid_step`.
+1. pre_auth из cookie: `status=active`, `step=phone_verified` (оба канала подтверждены) — иначе `403 flow_expired` / `409 invalid_step`.
 2. Валидация ФИО (см. выше) и пароля: ≥ 12 и ≤ 128 символов; complexity (цифра + заглавная + строчная + спецсимвол); `password == password_confirm`.
 3. **Создание в Keycloak** (admin API): `POST /users` (username=email, `firstName`, `lastName`, `emailVerified=true`, attributes: `middle_name`, `phone`, `phone_verified`) → `PUT /users/{id}/credentials`.
 4. **Транзакция UoW (Postgres) — единственная запись в БД за всю регистрацию:**
    - `INSERT users` (keycloak_user_id, `last_name`, `first_name`, `middle_name`, email, телефон, `status=pending_verification`);
    - `INSERT auth_sessions` (user_id, device_info, expires_at);
-   - flow → `completed` в Valkey;
+   - pre_auth → `completed` в Valkey;
    - audit-событие `UserRegisteredEvent` → async.
 5. Токены: password grant в Keycloak; refresh → HttpOnly cookie `refresh_token`; access — в теле ответа.
 6. Редирект фронтенда в `/dashboard`.
 
-**Распределённая транзакция (Keycloak ≠ Postgres):** сначала Keycloak, потом БД. Если БД упала — компенсация: удалить пользователя Keycloak (best-effort); если и она упала — flow `failed`, лог + ИБ-алерт, ручной разбор.
+**Распределённая транзакция (Keycloak ≠ Postgres):** сначала Keycloak, потом БД. Если БД упала — компенсация: удалить пользователя Keycloak (best-effort); если и она упала — pre_auth `failed`, лог + ИБ-алерт, ручной разбор.
 
-**Расшифровка ПДн из flow:** на шаге 5 ex-service читает flow из Valkey по cookie `reg_flow`, расшифровывает `email_enc` и `phone_enc` (Fernet, ключ из env), валидирует ФИО и пароль, создаёт пользователя в Keycloak, затем пишет в `users` (открытым текстом — это персистентное хранилище с контролем доступа). Flow помечается `completed`, ключ в Valkey живёт ещё 30 мин (sliding TTL), потом исчезает.
+**Расшифровка ПДн из pre_auth:** на шаге 5 ex-service читает pre_auth из Valkey по cookie `reg_pre_auth`, расшифровывает `email_enc` и `phone_enc` (Fernet, ключ из env), валидирует ФИО и пароль, создаёт пользователя в Keycloak, затем пишет в `users` (открытым текстом — это персистентное хранилище с контролем доступа). pre_auth помечается `completed`, ключ в Valkey живёт ещё 30 мин (sliding TTL), потом исчезает.
 
 **Ответ:** `201 { "user": {...}, "access_token", "expires_in" }` + cookie `refresh_token`.
 **Ошибки:** `422`, `400 weak_password`, `403 flow_expired`, `409 invalid_step`, `503`.
 
 ### 5.7 Регистрация — lifecycle и очистка
 
-- **Flow (Valkey):** живёт по sliding TTL (30 мин). Если 30 минут нет активности — ключ исчезает из Valkey автоматически. Cleanup-job не нужен — Valkey сам чистит по TTL.
+- **pre_auth (Valkey):** живёт по sliding TTL (30 мин). Если 30 минут нет активности — ключ исчезает из Valkey автоматически. Cleanup-job не нужен — Valkey сам чистит по TTL.
 - **`auth_sessions` (Postgres):** создаётся при успехе (вход/регистрация), закрывается при logout/revoke/истечении. **Не удаляется — это журнал.** Фоновая задача (Celery) закрывает активные сессии с истёкшим таймаутом: `UPDATE auth_sessions SET status = 'expired', ended_at = now() WHERE status = 'active' AND (last_activity_at + 30 мин < now() OR expires_at < now())`. Это не «очистка», а закрытие — записи остаются в таблице как история.
 - **Анти-бот:** rate-limit до записи, state-машина, IP-блоки, мониторинг (раздел 7.2).
 
@@ -692,7 +697,7 @@ Vue не общается с Keycloak напрямую. Все auth/registration
 2. **Rate limit (Valkey):** ≤ 5 попыток/мин на IP; ≤ 10 неудач/час на учётку (по `login_hash`).
 3. Password grant в Keycloak.
 4. **Провал:** `401 invalid_credentials`, счётчик неудач, лог (ip, ua, login_hash — без пароля). Keycloak brute-force detection (realm): 5 неудач → блокировка 15 мин.
-5. **Успех (пароль верен):** flow `type=login`, `step=otp_pending`; сохранён `keycloak_sid` из сессии Keycloak; SMS-OTP на телефон учётки (ex-service → шлюз, async); `200 { "step": "otp" }` + cookie `login_flow`. **Сессия ex-service ещё не создана** — она появится только после OTP.
+5. **Успех (пароль верен):** pre_auth `type=login`, `step=otp_pending`; сохранён `keycloak_sid` из сессии Keycloak; SMS-OTP на телефон учётки (ex-service → шлюз, async); `200 { "step": "otp" }` + cookie `login_pre_auth`. **Сессия ex-service ещё не создана** — она появится только после OTP.
 
 > Пароль и OTP — два независимых фактора. Password grant Keycloak не создаёт «рабочую» сессию для API: до OTP никаких токенов клиенту не выдаём.
 
@@ -700,9 +705,9 @@ Vue не общается с Keycloak напрямую. Все auth/registration
 
 **Тело:** `{ "code": "123456" }`
 
-1. Flow `type=login`, `step=otp_pending` из cookie `login_flow`.
+1. pre_auth `type=login`, `step=otp_pending` из cookie `login_pre_auth`.
 2. SMS-OTP verify (та же механика, что у регистрации).
-3. Успех → создать `auth_sessions` (user_id из flow, device_info, expires_at, **`keycloak_sid`**), refresh → cookie, access → тело, flow → `completed`. Audit `LoginSucceededEvent`.
+3. Успех → создать `auth_sessions` (user_id из pre_auth, device_info, expires_at, **`keycloak_sid`**), refresh → cookie, access → тело, pre_auth → `completed`. Audit `LoginSucceededEvent`.
 
 **Ошибки:** `401 invalid_otp`, `410 otp_expired`, `429 otp_attempts_exceeded`, `403 flow_expired`.
 
@@ -731,7 +736,7 @@ Vue не общается с Keycloak напрямую. Все auth/registration
 
 ### 5.13 Расследование инцидента
 
-**Сценарий:** ИБ-аналитик видит подозрительную активность (всплеск неудачных логинов / странный паттерн flow). Порядок действий:
+**Сценарий:** ИБ-аналитик видит подозрительную активность (всплеск неудачных логинов / странный паттерн pre_auth). Порядок действий:
 
 1. **Loki** — таймлайн: все попытки входа/регистрации (успех/отказ), IP, UA, request_id. Отсюда — что происходило и когда.
 2. **`security_events`** — какие вердикты защиты сработали (ip_blocked, account_locked, risk_alert), с порогами и счётчиками.
@@ -755,7 +760,7 @@ Vue не общается с Keycloak напрямую. Все auth/registration
 
 1. **Порядок:** сначала Keycloak, потом БД.
 2. **При сбое БД:** удалить пользователя Keycloak (best-effort, admin API).
-3. **При сбое компенсации:** flow `failed` + лог + ИБ-алерт + ручной разбор (см. Q12 — открытый вопрос).
+3. **При сбое компенсации:** pre_auth `failed` + лог + ИБ-алерт + ручной разбор (см. Q12 — открытый вопрос).
 4. **Детект рассинхрона:** «есть в KC, нет в БД» — инцидент данных (лог + ИБ-алерт, см. Q13).
 
 ### 5.16 Сброс пароля / разблокировка админом
@@ -772,14 +777,14 @@ Vue не общается с Keycloak напрямую. Все auth/registration
 
 ### 6.1 Производительность
 
-- Операции flow/OTP/rate-limit: < 10 мс (Valkey).
+- Операции pre_auth/OTP/rate-limit: < 10 мс (Valkey).
 - Создание пользователя в Keycloak: < 500 мс p95.
 - Отправка SMS: асинхронно, не в request-cycle.
 - Полный цикл регистрации: < 30 секунд пользовательского времени.
 
 ### 6.2 Таймауты
 
-- Flow (регистрация/вход): 30 мин sliding-неактивности.
+- pre_auth (регистрация/вход): 30 мин sliding-неактивности.
 - OTP: 5 мин.
 - Access-токен: 5 мин. Refresh-токен: 30 дней, ротация.
 - Keycloak SSO Session Idle / Max: 30 мин / 24 ч (realm, источник правды для токенов — см. 3.4.5).
@@ -791,11 +796,11 @@ Vue не общается с Keycloak напрямую. Все auth/registration
 - **Истечение сессий:** `auth_sessions` активные с истёкшим таймаутом → `expired`.
 - **Асинхронная запись security_events** через event bus / очередь (Celery + Valkey-брокер).
 - **Отправка OTP** (Keycloak email / SMS-шлюз) — асинхронно, не в request-cycle.
-- Cleanup flow в БД не нужен (flow в кеше).
+- Cleanup pre_auth в БД не нужен (pre_auth в кеше).
 
 ### 6.4 Логирование и аудит
 
-- Все события (создание flow, шаги, OTP sent/verified/failed, rate-limit, блокировки) — структурные логи (Loki), с request_id, без ПДн в открытом виде.
+- Все события (создание pre_auth, шаги, OTP sent/verified/failed, rate-limit, блокировки) — структурные логи (Loki), с request_id, без ПДн в открытом виде.
 - Успехи регистрации/входа и вердикты защиты — БД + audit.
 - Пароль никогда не логируется. Email/телефон/ФИО — только HMAC-хеши в логах.
 - `device_info` сессии: IP/user_agent по правилам маскирования логгера.
@@ -822,11 +827,11 @@ Vue не общается с Keycloak напрямую. Все auth/registration
 **Риск:** боты/перебор валят публичные ручки и клаут БД или Valkey.
 **Решение (слоями):**
 1. **БД не трогается на публичных ручках** — перебор не может её нагрузить (запись только на успех).
-2. Rate-limit **до дорогих операций** (Valkey, счётчики окон): flow/час на IP, OTP/час, логины/мин.
-3. State-машина + cookie flow: отсев «мусорных» запросов дёшево.
+2. Rate-limit **до дорогих операций** (Valkey, счётчики окон): pre_auth/час на IP, OTP/час, логины/мин.
+3. State-машина + cookie pre_auth: отсев «мусорных» запросов дёшево.
 4. IP-блоки с TTL: сработал порог → блок на N минут (middleware отсекает дальше).
 5. Keycloak brute-force detection (per-account) + свой счётчик неудач на учётку.
-6. Мониторинг: алерты на всплеск flow-созданий, `otp_sent` без `otp_verified`, много flow / мало завершений.
+6. Мониторинг: алерты на всплеск pre_auth-созданий, `otp_sent` без `otp_verified`, много pre_auth / мало завершений.
 7. Опционально: CAPTCHA после порога, honeypot-поле (идеи ИБ, раздел 9).
 **Valkey под нагрузкой:** Valkey in-memory и быстрый; rate-limit отсекает запросы дешёвой проверкой до тяжёлых операций; лимит соединений.
 **Fail-closed:** Valkey недоступен → public-эндпоинты `503` (лучше отказать, чем разрешить неограниченный перебор). Сценарий — 5.11.
@@ -860,11 +865,11 @@ Access — только в памяти JS; refresh — HttpOnly cookie (Secure,
 
 TLS 1.2+ везде, HSTS; refresh только в HttpOnly cookie; access в `Authorization: Bearer` (не в query-string).
 
-### 7.9 Session fixation / подмена flow
+### 7.9 Session fixation / подмена pre_auth
 
-- `flow_id` и `session_id` — UUID v7, серверные, неугадываемые.
+- `pre_auth_id` и `session_id` — UUID v7, серверные, неугадываемые.
 - Каждый запрос проверяет `step` и cookie: перепрыгнуть шаг нельзя (`409 invalid_step`).
-- После успеха flow закрывается, создаётся новая сессия с новым id.
+- После успеха pre_auth закрывается, создаётся новая сессия с новым id.
 
 ### 7.10 Аудит и расследования
 
@@ -879,7 +884,7 @@ Health-check в `/health`; retry при создании пользовател�
 
 ### 7.12 Распределённая транзакция (Keycloak + Postgres)
 
-Создание пользователя и запись в БД — не одна транзакция. Порядок: сначала Keycloak, потом БД; при сбое БД — удаление пользователя KC best-effort; при сбое компенсации — flow `failed` + алерт + ручной разбор. Сценарий — 5.15.
+Создание пользователя и запись в БД — не одна транзакция. Порядок: сначала Keycloak, потом БД; при сбое БД — удаление пользователя KC best-effort; при сбое компенсации — pre_auth `failed` + алерт + ручной разбор. Сценарий — 5.15.
 
 ---
 
@@ -894,11 +899,11 @@ Health-check в `/health`; retry при создании пользовател�
 | Q5 | OTP при входе | **Всегда с кодом (SMS).** Пароль + OTP — два фактора. |
 | Q6 | Retention | `security_events` — 1 год; логи (Loki) — 90 дней; `auth_sessions` — не удаляются (журнал). Batch-writer отказов в БД — **не нужен** (сырые события в Loki). |
 | Q7 | IP-блок + админ-разблокировка | Блок 15–60 мин (конфигурируемо). **Админ-разблокировка — ручка `POST /api/v1/admin/unblock` из Swagger** (без UI, пока фронт не готов): снимает `block:ip` / `block:acct` в Valkey + пишет `account_unlocked`/`ip_unblocked` в `security_events`. |
-| Q8 | Гейтинг до верификации анкеты | **Открыт.** Пояснение: что может делать пользователь со статусом `pending_verification` до верификации анкеты банком? Варианты: (а) полный доступ, (б) только просмотр статусов заявок, (в) только профиль. Рекомендация: (б). Нужно решение продукта. |
+| Q8 | Гейтинг до верификации анкеты | **Отложен (2026-12-15).** Ролевая модель решается позже; в итерациях draft.md не реализуем. До верификации — никаких ограничений в рамках этих change'ов (ролевая модель — отдельный future change). |
 | Q9 | Refresh-ротация | **Открыт — поясняю.** «Refresh Token Rotation» — настройка Keycloak: при каждом обновлении access-токена выдаётся **новый** refresh-токен, а старый отзывается. Это защита от кражи refresh-токена (украденный становится бесполезен после первой ротации). Рекомендация: **On** (включить в realm). |
 | Q10 | Таймауты сессий + синхронизация с Keycloak | **Решение в 3.4.5.** Access/refresh-таймауты — в Keycloak (realm: SSO Idle 30 мин / Max 24 ч, Rotation On). `auth_sessions`-таймауты (30 мин неактивности / 24 ч) — в ex-service, как журнал и контроль. Связка через `sid` (UNIQUE в `auth_sessions`). Один источник истины по активным сессиям — Keycloak; наша таблица — журнал/UI. |
-| Q11 | Шифрование ПДн в кеше | **Открыт — поясняю.** Email/телефон в flow хранятся зашифрованными (иначе ПДн лежат в кеше в открытом виде). Предложение: симметричное шифрование **Fernet** на приложении (ключ из env/KMS). Альтернатива — pgcrypto (но это Postgres, а у нас кеш). Нужно решение ИБ/архитектора: какой шифр и где хранится ключ. |
-| Q12 | Компенсация при частичном сбое регистрации | **Открыт.** Сценарий: пользователь создан в Keycloak, но транзакция БД упала. Предложение: удалить пользователя KC best-effort; если и это упало — flow `failed` + ИБ-алерт + ручной разбор. Нужно подтверждение. |
+| Q11 | Шифрование ПДн в кеше | **Решено (2026-12-15):** Fernet (cryptography), ключ из env (`PRE_AUTH_ENCRYPTION_KEY`, как остальные секреты). KMS — не овер-инжиниринг для локальной разработки. |
+| Q12 | Компенсация при частичном сбое регистрации | **Решено (2026-12-15):** удалить пользователя KC best-effort; если компенсация упала — pre_auth `failed` + лог + ИБ-алерт + ручной разбор. Подтверждено. |
 | Q13 | Keycloak-пользователь есть, локального профиля нет | **Подтверждено:** локальный профиль есть в `users` (создаётся при регистрации). Рассинхрон — инцидент данных: ленивое создание + ИБ-алерт. |
 | Q14 | Связка сессии с токенами Keycloak | **Решение в 3.4.5/3.4.7.** Хранить `keycloak_sid` (UNIQUE) в `auth_sessions`. Сценарии расследования — раздел 5.13, таблица 3.4.7. |
 | Q15 | Fail-closed при недоступном Valkey | **Решение в 5.11.** Public-эндпоинты → `503`; авторизованные работают; алерт; восстановление — счётчики накапливаются заново. |
@@ -908,7 +913,7 @@ Health-check в `/health`; retry при создании пользовател�
 ## 9. Идеи для ИБ (вне MVP)
 
 - **Проверка паролей на компрометацию** (HaveIBeenPwned k-anonymity API или локальный список топ-N утёкших паролей). В MVP — только complexity-требования. Заложить в бэклог ИБ.
-- **CAPTCHA** после порога неудачных OTP-попыток / flow-созданий с IP.
+- **CAPTCHA** после порога неудачных OTP-попыток / pre_auth-созданий с IP.
 - **Honeypot-поле** в формах регистрации (скрытое поле для ботов).
 - **Риск-скоринг входа** (устройство/IP/гео) вместо бинарного «OTP всегда / никогда» — если потом захотим смягчить OTP для доверенных устройств.
 - **Уведомления пользователю** о входе с нового устройства (email/SMS) — при всегда-OTP может быть избыточно, но для «доверенных устройств» из бэклога — актуально.
@@ -919,7 +924,7 @@ Health-check в `/health`; retry при создании пользовател�
 
 ### 10.1 Реализовать
 
-1. **Общий механизм anonymous flow** (Valkey): создание/шаги/завершение flow, cookie `reg_flow`/`login_flow`, state-машины для `registration` и `login`.
+1. **Общий механизм anonymous pre_auth** (Valkey): создание/шаги/завершение pre_auth, cookie `reg_pre_auth`/`login_pre_auth`, state-машины для `registration` и `login`.
 2. **Модуль `registration`:** 5 use case'ов (email, email/verify, phone, phone/verify, profile). Email-OTP через Keycloak, SMS-OTP через шлюз.
 3. **Модуль `authz`:** login (пароль → **всегда SMS-OTP**), login/verify, refresh, logout, rate-limit.
 4. **OTP-сервис:** генерация (SMS-канал), argon2id-хеш, лимиты попыток, resend, отправка (async). Email-канал — через Keycloak.
@@ -947,7 +952,7 @@ Health-check в `/health`; retry при создании пользовател�
 1. Полный цикл регистрации: email → email-OTP → телефон → SMS-OTP → профиль → токены → `/dashboard`.
 2. Полный цикл входа: пароль → **SMS-OTP (всегда)** → сессия → токены.
 3. Регистрация на занятый email/телефон даёт тот же `201`, что и на свободный (user enumeration закрыт).
-4. Пропуск шага отсевается (`409 invalid_step`); истёкший flow — `403 flow_expired`.
+4. Пропуск шага отсевается (`409 invalid_step`); истёкший pre_auth — `403 flow_expired`.
 5. **На публичных ручках (кроме успеха) в Postgres не пишется ни строки** — проверить тестом: серия неудачных логинов/OTP не создаёт записей в `auth_sessions`/`security_events`.
 6. Rate-limit срабатывает **до** дорогих операций (Valkey), превышение → `429`.
 7. Срабатывание порога → IP-блок в Valkey + асинхронная запись `security_events.ip_blocked`.
@@ -961,17 +966,17 @@ Health-check в `/health`; retry при создании пользовател�
 
 ### 10.4 Зависимости
 
-- Открытые вопросы Q8, Q11, Q12 — закрыть до старта кода (Q8 — продукт, Q11/Q12 — ИБ/архитектор).
+- Открытые вопросы Q8, Q11, Q12 — **решены (2026-12-15):** Q8 отложен (ролевая модель позже), Q11 = Fernet + ключ из env, Q12 = удалить KC-пользователя best-effort + алерт.
 - Keycloak realm settings (brute force, refresh rotation On, SSO Idle/Max, password policy, service-account клиент, email-OTP провайдер + SMTP) — до интеграционных тестов.
-- Valkey (flow/rate-limit) и Celery-брокер — уже в docker-compose.
-- SMS-шлюз — выбрать провайдера (Q16).
+- Valkey (pre_auth/rate-limit) и Celery-брокер — уже в docker-compose.
+- SMS-шлюз — **решено (2026-12-15):** mock-адаптер сейчас, боевой провайдер отдельным change'ом при деплое.
 
 ---
 
 ## 11. Следующие шаги
 
-1. Закрыть открытые Q8, Q11, Q12 (ИБ, продукт, архитектор).
-2. Выбрать SMS-провайдера (Q16).
+1. ~~Закрыть открытые Q8, Q11, Q12~~ — решено (2026-12-15), см. §8 и §10.4.
+2. ~~Выбрать SMS-провайдера (Q16)~~ — решено: mock-адаптер сейчас.
 3. Детальные спечи эндпоинтов по шаблону `docs/templates/api.md`.
 4. Спроектировать миграцию Alembic по разделу 4.
 5. Описать порты: `KeycloakAdminPort`, `OtpPort`, `RateLimitPort`, `FlowStorePort`, `SmsPort` (+ mock-адаптеры).
