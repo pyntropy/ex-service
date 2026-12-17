@@ -63,6 +63,10 @@ class Settings(BaseSettings):
     # Без ключа (dev) — fail-open: открытый email/phone в ключах счётчиков.
     rate_limit_hmac_key: SecretStr | None = None
 
+    # Outbox-воркер (фоновая публикация доменных событий): период выборки
+    # unpublish-нутых событий (сек). Broker — Valkey (valkey_url).
+    outbox_worker_interval: int = 5
+
 
 @functools.lru_cache
 def get_settings() -> Settings:

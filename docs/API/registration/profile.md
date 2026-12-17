@@ -86,8 +86,8 @@
 9. **Обновление pre_auth (Valkey):** Сервис помечает pre_auth как `completed`.  
    _Технически: Use Case вызывает `PreAuthPublicApiProtocol.complete_session(pre_auth_id)`._
 
-10. **Асинхронный audit-событие (transactional outbox):** Событие `UserRegisteredEvent` **не публикуется в request-path**. Оно уже записано в таблицу `outbox` в шаге 8 (в той же транзакции с `users`/`auth_sessions` — событие либо фиксируется атомарно с данными, либо не фиксируется вовсе). Фоновый outbox-воркер (Celery) забирает unpublish-нутые события из `outbox` и публикует их в event bus; обработчик аудита (`audit/event_handlers.py`) асинхронно пишет `audit_logs`. При падении события не теряются: воркер повторит публикацию (at-least-once).  
-   _Технически: Use Case не трогает event bus; публикацию обеспечивает outbox-воркер по расписанию (см. draft.md §6.3)._
+10. **Асинхронный audit-событие (transactional outbox):** Событие `UserRegisteredEvent` **не публикуется в request-path**. Оно уже записано в таблицу `outbox` в шаге 8 (в той же транзакции с `users`/`auth_sessions` — событие либо фиксируется атомарно с данными, либо не фиксируется вовсе). Фоновый outbox-воркер (Celery, `app/infrastructure/tasks/outbox_worker.py`) забирает unpublish-нутые события из `outbox` и публикует их в event bus; обработчик аудита (`audit/event_handlers.py`) асинхронно пишет `audit_logs`. При падении события не теряются: воркер повторит публикацию (at-least-once).  
+   _Технически: Use Case не трогает event bus; публикацию обеспечивает outbox-воркер по расписанию (beat, `OUTBOX_WORKER_INTERVAL`, broker — Valkey; запуск: `uv run celery -A app.infrastructure.tasks.outbox_worker worker --beat` из `src/`). Реестр событий — `EVENT_REGISTRY` (event_type → контракт из `shared/events.py`)._
 
 11. **Установка cookie:** Сервер устанавливает HttpOnly cookie `refresh_token` (Secure, SameSite=Strict, Path=/api/v1/authz).  
     _Технически: Use Case возвращает refresh_token; Router устанавливает cookie в ответе._
@@ -241,7 +241,7 @@ Keycloak или Valkey недоступен. Публичные ручки в fa
 | 4  | `keycloak_sid` в auth_sessions | берётся из Keycloak | claim `sid` из access_token Keycloak (password grant, PyJWT) | согласовано (change fix-keycloak-sid-from-jwt) |
 | 5  | Rate-limit identifier | email/phone | HMAC-SHA256 от ключа `RATE_LIMIT_HMAC_KEY` (fail-open без ключа — dev) | согласовано (change fix-rate-limit-hmac-identifier) |
 | 6  | Keycloak attributes | `middle_name`, `phone`, `phone_verified` в attributes; `emailVerified=true` | mock-адаптер не сохраняет attributes; боевой адаптер — отдельный change | known limitation |
-| 7  | Outbox-воркер (Celery) | публикует события из `outbox` | таблица `outbox` + запись события реализованы; фоновый воркер — отдельный change (вне scope) | known limitation |
+| 7  | Outbox-воркер (Celery) | публикует события из `outbox` | фоновый Celery-воркер `publish_outbox_events` (beat, интервал `OUTBOX_WORKER_INTERVAL`): выборка unpublish-нутых → EventBus → `published_at`; at-least-once | согласовано (change add-outbox-worker) |
 | 8  | SMS-провайдер | боевой провайдер | только mock (`SMS_PROVIDER=mock`) | known limitation |
 | 9  | Complexity пароля | цифра + заглавная + строчная + спецсимвол | не проверяется (только min_length=12 через Pydantic и совпадение паролей в Use Case) | known limitation |
 

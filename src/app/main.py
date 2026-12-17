@@ -16,6 +16,7 @@ import app.modules as modules_package
 import structlog
 import valkey.asyncio as valkey
 from app.core.config import Settings, get_settings
+from app.core.event_bus import EventBus
 from app.core.logger import configure_logging
 from app.core.middleware import IpBlockMiddleware, RequestIdMiddleware
 from app.core.registry import module_registry
@@ -275,6 +276,9 @@ app = FastAPI(
 
 app.add_middleware(RequestIdMiddleware)
 app.add_middleware(IpBlockMiddleware)
+
+# Единая шина доменных событий приложения (для подписчиков, в т.ч. outbox-воркера).
+app.state.event_bus = EventBus()
 
 
 @app.get("/api/v1/health", tags=["system"])
