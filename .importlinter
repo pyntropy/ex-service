@@ -17,6 +17,7 @@ modules =
     app.modules.audit
     app.modules.authz
     app.modules.identity
+    app.modules.otp
     app.modules.pre_auth
 
 [importlinter:contract:forbidden-pre-auth-internals]
@@ -26,6 +27,7 @@ source_modules =
     app.modules.audit
     app.modules.authz
     app.modules.identity
+    app.modules.otp
 forbidden_modules =
     app.modules.pre_auth.repository
     app.modules.pre_auth.use_cases
@@ -40,6 +42,21 @@ source_modules =
     app.modules.audit
     app.modules.identity
     app.modules.pre_auth
+    app.modules.otp
 forbidden_modules =
     app.modules.authz.use_cases
     app.modules.authz.ports
+
+[importlinter:contract:forbidden-otp-internals]
+name = otp: приватные файлы не импортируются извне
+type = forbidden
+source_modules =
+    app.modules.audit
+    app.modules.authz
+    app.modules.identity
+    app.modules.pre_auth
+forbidden_modules =
+    app.modules.otp.repository
+    app.modules.otp.use_cases
+    app.modules.otp.ports
+    app.modules.otp.code

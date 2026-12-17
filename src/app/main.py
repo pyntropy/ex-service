@@ -14,16 +14,22 @@ from pathlib import Path
 
 import app.modules as modules_package
 import structlog
+import valkey.asyncio as valkey
 from app.core.config import Settings, get_settings
 from app.core.logger import configure_logging
 from app.core.middleware import RequestIdMiddleware
 from app.core.registry import module_registry
 from app.infrastructure.keycloak.keycloak_adapter import KeycloakAdapter
 from app.infrastructure.keycloak.mock_adapter import MockKeycloakAdapter
+from app.infrastructure.otp.mock_adapter import MockOtpAdapter
+from app.infrastructure.otp.mock_sms_adapter import MockSmsAdapter
+from app.infrastructure.otp.valkey_adapter import ValkeyOtpAdapter
 from app.infrastructure.pre_auth.mock_adapter import MockPreAuthAdapter
 from app.infrastructure.pre_auth.valkey_adapter import ValkeyPreAuthAdapter
 from app.modules.authz.ports import KeycloakPort
 from app.modules.authz.public_api import AuthzPublicApiProtocol, create_authz_public_api
+from app.modules.otp.ports import OtpPort
+from app.modules.otp.public_api import OtpPublicApiProtocol, create_otp_public_api
 from app.modules.pre_auth.public_api import PreAuthPublicApiProtocol, create_pre_auth_public_api
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
@@ -88,7 +94,7 @@ def discover_routers(app: FastAPI, module_names: list[str]) -> None:
 
 def wire_contracts(
     settings: Settings,
-) -> tuple[KeycloakAdapter | None, ValkeyPreAuthAdapter | None]:
+) -> tuple[KeycloakAdapter | None, ValkeyPreAuthAdapter | None, ValkeyOtpAdapter | None]:
     """Composition root: адаптеры по AUTH_PROVIDER и регистрация контрактов (D-4).
 
     Развилка по типу адаптера выполняется только здесь (правило 7).
@@ -97,9 +103,10 @@ def wire_contracts(
         settings: настройки приложения (auth_provider, KC_*, VALKEY_URL).
 
     Returns:
-        tuple[KeycloakAdapter | None, ValkeyPreAuthAdapter | None]:
-        (боевой Keycloak, боевой Valkey pre_auth) — ресурсы, подлежащие
-        закрытию при остановке; mock-адаптеры возвращают None (без ресурсов).
+        tuple[KeycloakAdapter | None, ValkeyPreAuthAdapter | None,
+        ValkeyOtpAdapter | None]: (боевой Keycloak, боевой Valkey pre_auth,
+        боевой Valkey OTP) — ресурсы, подлежащие закрытию при остановке;
+        mock-адаптеры возвращают None (без ресурсов).
     """
     http_closer: KeycloakAdapter | None = None
     keycloak: KeycloakPort
@@ -122,8 +129,24 @@ def wire_contracts(
         PreAuthPublicApiProtocol, create_pre_auth_public_api(pre_auth)
     )
 
+    # otp: хранилище и SMS-шлюз. Valkey-адаптер закрывается при остановке;
+    # mock-адаптеры (AUTH_PROVIDER=mock) ресурсов не имеют.
+    otp_valkey_closer: ValkeyOtpAdapter | None = None
+    if settings.auth_provider == "keycloak":
+        otp_client = valkey.Valkey.from_url(
+            settings.valkey_url.get_secret_value(),
+            decode_responses=True,
+        )
+        otp_port: OtpPort = ValkeyOtpAdapter(otp_client)
+        otp_valkey_closer = otp_port
+    else:
+        otp_port = MockOtpAdapter()
+    module_registry.register_contract(
+        OtpPublicApiProtocol, create_otp_public_api(otp_port, MockSmsAdapter())
+    )
+
     logger.info("contracts_wired", auth_provider=settings.auth_provider)
-    return http_closer, valkey_closer
+    return http_closer, valkey_closer, otp_valkey_closer
 
 
 @asynccontextmanager
@@ -142,7 +165,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     logger.info("app_startup", env=settings.app_env, log_format=settings.log_format)
 
     discover_routers(app, discover_modules())
-    http_closer, valkey_closer = wire_contracts(settings)
+    http_closer, valkey_closer, otp_valkey_closer = wire_contracts(settings)
     try:
         yield
     finally:
@@ -150,6 +173,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             await http_closer.aclose()
         if valkey_closer is not None:
             await valkey_closer.close()
+        if otp_valkey_closer is not None:
+            await otp_valkey_closer.close()
 
     logger.info("app_shutdown")
 
