@@ -126,9 +126,7 @@ class TestAuthSessionRepository:
         mock_result.scalar_one_or_none.return_value = sample_session
         fake_session.execute.return_value = mock_result
 
-        result = await repository.close_session(
-            sample_session.id, AuthSessionStatus.REVOKED
-        )
+        result = await repository.close_session(sample_session.id, AuthSessionStatus.REVOKED)
 
         assert result is not None
         assert result.status == AuthSessionStatus.REVOKED

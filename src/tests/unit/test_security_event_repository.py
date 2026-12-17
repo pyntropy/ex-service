@@ -67,9 +67,7 @@ class TestSecurityEventRepository:
         assert not hasattr(repository, "delete_by_id")
 
     @pytest.mark.anyio
-    async def test_create_with_all_fields(
-        self, repository: SecurityEventRepository
-    ) -> None:
+    async def test_create_with_all_fields(self, repository: SecurityEventRepository) -> None:
         """create() сохраняет вердикт со всеми полями."""
         event = SecurityEvent(
             id=uuid.uuid4(),

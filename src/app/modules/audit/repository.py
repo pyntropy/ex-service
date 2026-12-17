@@ -5,7 +5,6 @@ Append-only: только INSERT, методы UPDATE/DELETE отсутству�
 См. openspec/changes/add-security-events-table/specs/security_events/spec.md.
 """
 
-
 from app.modules.audit.models import SecurityEvent
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid6 import uuid7
