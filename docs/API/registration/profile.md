@@ -65,8 +65,8 @@
 3. **Валидация ФИО:** Проверка каждого поля: только буквы/дефисы/пробелы, ≤ 128 символов, без цифр; суммарная длина ≤ 256.  
    _Технически: Use Case вызывает валидатор ФИО (regex + длина)._
 
-4. **Валидация пароля:** Проверка: `password == password_confirm`. Провал → `400 weak_password`. Формат пароля (≥ 12 символов) проверяется Pydantic-схемой `ProfileRequest` (min_length=12, max_length=128) до входа в Use Case. Примечание: complexity-проверка (цифра + заглавная + строчная + спецсимвол) в текущей реализации не выполняется (см. раздел «Расхождения»).  
-   _Технически: Use Case сравнивает `input.password == input.password_confirm`._
+4. **Валидация пароля:** Проверка: complexity (цифра + заглавная + строчная + спецсимвол) и `password == password_confirm`. Провал → `400 weak_password`. Формат пароля (≥ 12 символов) проверяется Pydantic-схемой `ProfileRequest` (min_length=12, max_length=128) до входа в Use Case; complexity и совпадение — в Use Case (до создания пользователя, fail-fast).  
+   _Технически: Use Case вызывает `_check_password_complexity(input.password)` (цифра + заглавная + строчная + спецсимвол; спецсимвол — любой не-alnum), затем сравнивает `input.password == input.password_confirm`. Провал → `Err(WeakPasswordError())` до создания пользователя в Keycloak (без транзакции UoW)._
 
 5. **Расшифровка ПДн из pre_auth:** Сервис читает `email_enc` и `phone_enc` из Valkey, расшифровывает (Fernet, ключ из env).  
    _Технически: Use Case вызывает `PreAuthPublicApiProtocol.get_session()`, затем decrypt email/phone._
@@ -243,6 +243,6 @@ Keycloak или Valkey недоступен. Публичные ручки в fa
 | 6  | Keycloak attributes | `middle_name`, `phone`, `phone_verified` в attributes; `emailVerified=true` | mock-адаптер не сохраняет attributes; боевой адаптер — отдельный change | known limitation |
 | 7  | Outbox-воркер (Celery) | публикует события из `outbox` | фоновый Celery-воркер `publish_outbox_events` (beat, интервал `OUTBOX_WORKER_INTERVAL`): выборка unpublish-нутых → EventBus → `published_at`; at-least-once | согласовано (change add-outbox-worker) |
 | 8  | SMS-провайдер | боевой провайдер | только mock (`SMS_PROVIDER=mock`) | known limitation |
-| 9  | Complexity пароля | цифра + заглавная + строчная + спецсимвол | не проверяется (только min_length=12 через Pydantic и совпадение паролей в Use Case) | known limitation |
+| 9  | Complexity пароля | цифра + заглавная + строчная + спецсимвол | `_check_password_complexity()` в Use Case (до создания пользователя); провал → 400 weak_password | согласовано (change fix-password-complexity) |
 
 

@@ -420,6 +420,90 @@ def test_complete_registration_weak_password() -> None:
     assert len(keycloak_admin.create_calls) == 0
 
 
+def test_complete_registration_weak_password_no_digit() -> None:
+    """Пароль без цифры: Err(WeakPasswordError) (complexity)."""
+    pre_auth = FakePreAuthApi(Ok(_active_session()))
+    keycloak_admin = FakeKeycloakAdminPort()
+    keycloak = FakeKeycloakPort(Ok(MOCK_TOKENS))
+    uow = FakeUnitOfWork()
+
+    use_case = _use_case(pre_auth, keycloak_admin, keycloak, uow)
+    result = asyncio.run(
+        use_case.execute(
+            _request(password="Str0ngPassw0rd"),
+            "test-uuid",
+            {},  # нет цифры
+        )
+    )
+
+    assert result.is_err
+    assert isinstance(result.error, WeakPasswordError)
+    assert len(keycloak_admin.create_calls) == 0  # пользователь не создан
+
+
+def test_complete_registration_weak_password_no_upper() -> None:
+    """Пароль без заглавной буквы: Err(WeakPasswordError) (complexity)."""
+    pre_auth = FakePreAuthApi(Ok(_active_session()))
+    keycloak_admin = FakeKeycloakAdminPort()
+    keycloak = FakeKeycloakPort(Ok(MOCK_TOKENS))
+    uow = FakeUnitOfWork()
+
+    use_case = _use_case(pre_auth, keycloak_admin, keycloak, uow)
+    result = asyncio.run(
+        use_case.execute(
+            _request(password="str0ngp@ssw0rd"),
+            "test-uuid",
+            {},  # нет заглавной
+        )
+    )
+
+    assert result.is_err
+    assert isinstance(result.error, WeakPasswordError)
+    assert len(keycloak_admin.create_calls) == 0
+
+
+def test_complete_registration_weak_password_no_lower() -> None:
+    """Пароль без строчной буквы: Err(WeakPasswordError) (complexity)."""
+    pre_auth = FakePreAuthApi(Ok(_active_session()))
+    keycloak_admin = FakeKeycloakAdminPort()
+    keycloak = FakeKeycloakPort(Ok(MOCK_TOKENS))
+    uow = FakeUnitOfWork()
+
+    use_case = _use_case(pre_auth, keycloak_admin, keycloak, uow)
+    result = asyncio.run(
+        use_case.execute(
+            _request(password="STR0NGP@SSW0RD"),
+            "test-uuid",
+            {},  # нет строчной
+        )
+    )
+
+    assert result.is_err
+    assert isinstance(result.error, WeakPasswordError)
+    assert len(keycloak_admin.create_calls) == 0
+
+
+def test_complete_registration_weak_password_no_special() -> None:
+    """Пароль без спецсимвола: Err(WeakPasswordError) (complexity)."""
+    pre_auth = FakePreAuthApi(Ok(_active_session()))
+    keycloak_admin = FakeKeycloakAdminPort()
+    keycloak = FakeKeycloakPort(Ok(MOCK_TOKENS))
+    uow = FakeUnitOfWork()
+
+    use_case = _use_case(pre_auth, keycloak_admin, keycloak, uow)
+    result = asyncio.run(
+        use_case.execute(
+            _request(password="Str0ngPassw0rd"),
+            "test-uuid",
+            {},  # нет спецсимвола
+        )
+    )
+
+    assert result.is_err
+    assert isinstance(result.error, WeakPasswordError)
+    assert len(keycloak_admin.create_calls) == 0
+
+
 def test_complete_registration_keycloak_failed() -> None:
     """Keycloak admin API недоступен: Err(ProviderUnavailableError)."""
     pre_auth = FakePreAuthApi(Ok(_active_session()))

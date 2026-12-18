@@ -151,6 +151,21 @@ def test_complete_registration_weak_password(client: TestClient) -> None:
     assert response.status_code == 422
 
 
+def test_complete_registration_weak_password_complexity(client: TestClient) -> None:
+    """Пароль без заглавной/спецсимвола (≥ 12 симв.) → 400 weak_password (complexity)."""
+    fake_api = FakeRegistrationApi(Err(WeakPasswordError()))
+    module_registry.register_contract(RegistrationPublicApiProtocol, fake_api)
+
+    profile = _valid_profile()
+    profile["password"] = "alllowercase123"
+    profile["password_confirm"] = "alllowercase123"
+    client.cookies.set("reg_pre_auth", "test-pre-auth-id")
+    response = client.post("/api/v1/registration/profile", json=profile)
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "weak_password"
+
+
 def test_complete_registration_password_mismatch(client: TestClient) -> None:
     """Пароли не совпадают → 400 weak_password (через fake-порт)."""
     fake_api = FakeRegistrationApi(Err(WeakPasswordError()))

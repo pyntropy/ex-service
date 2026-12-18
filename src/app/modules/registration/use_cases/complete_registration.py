@@ -41,6 +41,26 @@ SESSION_TTL = timedelta(hours=24)
 """Абсолютный лимит жизни auth-сессии (24 часа от created_at)."""
 
 
+def _check_password_complexity(password: str) -> bool:
+    """Проверяет complexity пароля: цифра + заглавная + строчная + спецсимвол.
+
+    Спецсимвол — любой не-alnum символ (шире ASCII-таблицы:unicode-символы
+    считаются спецсимволами; длина ≥ 12 и остальные категории обязательны).
+
+    Args:
+        password: пароль пользователя.
+
+    Returns:
+        True, если все четыре категории присутствуют; иначе False.
+    """
+    return (
+        any(c.isdigit() for c in password)
+        and any(c.isupper() for c in password)
+        and any(c.islower() for c in password)
+        and any(not c.isalnum() for c in password)
+    )
+
+
 @dataclass(frozen=True)
 class CompleteRegistrationResult:
     """Результат завершения регистрации: ответ + refresh_token для cookie."""
@@ -104,10 +124,15 @@ class CompleteRegistrationUseCase:
             logger.warning("pre_auth_invalid_step", pre_auth_id=pre_auth_id, step=session.step)
             return Err(InvalidStep())
 
-        # 3. Валидация пароля: password == password_confirm.
-        # Формат пароля проверен Pydantic (min_length=12); здесь — бизнес-правило.
+        # 3. Валидация пароля: complexity (цифра + заглавная + строчная + спецсимвол)
+        # и совпадение password == password_confirm. Формат (min_length=12) проверен
+        # Pydantic; здесь — бизнес-правила. Провал → Err(WeakPasswordError) ДО
+        # создания пользователя (fail-fast: Keycloak не тратим на невалидный пароль).
+        if not _check_password_complexity(input.password):
+            logger.info("registration_weak_password", pre_auth_id=pre_auth_id, reason="complexity")
+            return Err(WeakPasswordError())
         if input.password != input.password_confirm:
-            logger.info("registration_weak_password", pre_auth_id=pre_auth_id)
+            logger.info("registration_weak_password", pre_auth_id=pre_auth_id, reason="mismatch")
             return Err(WeakPasswordError())
 
         # ПДн из сессии (расшифрованы модулем pre_auth при чтении).
