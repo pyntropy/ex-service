@@ -8,7 +8,7 @@
 
 ### Requirement: Валидация ProfileRequest
 
-Система SHALL валидировать тело запроса `ProfileRequest` Pydantic-моделью до входа в Use Case: `last_name`/`first_name` — только буквы/дефисы/пробелы ≤ 128 символов, `middle_name` — опционально ≤ 128, `password`/`password_confirm` — обязательны (≥ 12 символов). Некорректный формат → `422 validation_error`. Complexity пароля (цифра + заглавная + строчная + спецсимвол) проверяется в Use Case до создания пользователя; провал → `400 weak_password`.
+Система SHALL валидировать тело запроса `ProfileRequest` Pydantic-моделью до входа в Use Case: `last_name`/`first_name` — только буквы/дефисы/пробелы ≤ 128 символов, `middle_name` — опционально ≤ 128, `password`/`password_confirm` — обязательны (≥ 12 символов). Некорректный формат → `422 validation_error`.
 
 #### Scenario: Корректный запрос
 
