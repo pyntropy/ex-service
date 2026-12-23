@@ -101,6 +101,9 @@ services:
     environment:
       VALKEY_HOST: valkey
       VALKEY_PORT: 6379
+      # VALKEY_USERNAME обязателен: без него valkey-admin шлёт AUTH "" <password>,
+      # а Valkey отвечает WRONGPASS (в ACL заведён только пользователь default).
+      VALKEY_USERNAME: default
       VALKEY_PASSWORD: ${VALKEY_PASSWORD:-valkey_dev}
       VALKEY_TLS: "false"
     ports:
