@@ -21,6 +21,7 @@ dependencies = [
     "aiosmtplib>=4.0",
     "pyjwt>=2.8",
     "celery[redis]>=5.4",
+    "python-jose[cryptography]>=3.5.0",
 ]
 
 [dependency-groups]
