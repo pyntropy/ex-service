@@ -1,14 +1,30 @@
 """Интеграционные тесты request-id трассировки (D-02).
 
 TestClient + app.main: RequestIdMiddleware кладёт request_id в контекст
-structlog, добавляет заголовок X-Request-ID в ответ и логирует http_request.
+structlog, добавляет заголовок X-Request-ID в ответ и логирует http_request
+(кроме health-эндпоинта при HEALTH_CHECK=false).
 БД не требуется — health-эндпоинт её не проверяет.
 """
 
 import json
 
+import pytest
+from app.core.config import get_settings
 from app.main import app
 from fastapi.testclient import TestClient
+
+
+@pytest.fixture
+def health_logging_enabled(monkeypatch: pytest.MonkeyPatch):
+    """Включает логирование health-эндпоинта (HEALTH_CHECK=true) на время теста.
+
+    get_settings закэширован lru_cache — cache_clear до и после, чтобы
+    middleware читал свежий флаг.
+    """
+    monkeypatch.setenv("HEALTH_CHECK", "true")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
 def test_client_header_echoed() -> None:
@@ -43,8 +59,8 @@ def test_long_header_truncated() -> None:
     assert len(response.headers["x-request-id"]) == 128
 
 
-def test_http_request_logged_with_request_id(capsys) -> None:
-    """В логах есть событие http_request с request_id, равным заголовку ответа."""
+def test_http_request_logged_with_request_id(capsys, health_logging_enabled: None) -> None:
+    """HEALTH_CHECK=true: в логах есть http_request с request_id из заголовка."""
     with TestClient(app) as client:
         response = client.get("/api/v1/health", headers={"X-Request-ID": "log-rid-1"})
         captured = capsys.readouterr()
@@ -57,3 +73,14 @@ def test_http_request_logged_with_request_id(capsys) -> None:
     assert event["method"] == "GET"
     assert event["path"] == "/api/v1/health"
     assert event["status"] == response.status_code
+
+
+def test_health_not_logged_by_default(capsys) -> None:
+    """HEALTH_CHECK=false (дефолт): запросы к health не пишутся в логи."""
+    with TestClient(app) as client:
+        client.get("/api/v1/health", headers={"X-Request-ID": "log-rid-2"})
+        captured = capsys.readouterr()
+
+    events = [json.loads(line) for line in captured.out.splitlines() if line.strip()]
+    http_events = [event for event in events if event.get("event") == "http_request"]
+    assert not http_events, "health не должен логироваться при HEALTH_CHECK=false"

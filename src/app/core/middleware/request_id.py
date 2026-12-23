@@ -11,7 +11,12 @@ import time
 import uuid
 
 import structlog
+from app.core.config import get_settings
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+# Путь health-эндпоинта: при HEALTH_CHECK=false запросы к нему не логируются
+# (опросы живости не засоряют логи). Используется и в main.py для маршрута.
+HEALTH_PATH = "/api/v1/health"
 
 
 class RequestIdMiddleware:
@@ -59,6 +64,11 @@ class RequestIdMiddleware:
         start = time.monotonic()
         await self.app(scope, receive, send_wrapper)
         duration_ms = round((time.monotonic() - start) * 1000, 2)
+
+        # Health-эндпоинт не логируется при HEALTH_CHECK=false (опросы живости
+        # не засоряют логи). request-id в ответ всё равно добавлен выше.
+        if scope.get("path", "") == HEALTH_PATH and not get_settings().health_check:
+            return
 
         structlog.get_logger().info(
             "http_request",

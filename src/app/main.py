@@ -285,13 +285,17 @@ app.state.event_bus = EventBus()
 async def health(request: Request) -> dict[str, str]:
     """Пробный эндпоинт живости сервиса.
 
+    Логируется только при HEALTH_CHECK=true (по умолчанию false — опросы
+    живости не засоряют логи).
+
     Аргументы:
         request: входящий запрос (для логирования request_id).
 
     Возвращает:
         dict: {"status": "ok"} — сервис жив.
     """
-    logger.info("health_check", path=str(request.url.path))
+    if get_settings().health_check:
+        logger.info("health_check", path=str(request.url.path))
     return {"status": "ok"}
 
 

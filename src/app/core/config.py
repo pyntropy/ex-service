@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     app_env: Literal["dev", "prod"] = "dev"
     log_format: Literal["json", "console"] = "json"
 
+    # Логирование health-эндпоинта (GET /api/v1/health). По умолчанию False:
+    # запросы к живости (мониторинг, k8s-пробы) не пишутся в логи, чтобы не засорять.
+    health_check: bool = False
+
     # Аутентификация (модуль authz): выбор провайдера учёток и Keycloak (D-8).
     # Дефолты совпадают с docker-compose.yml (Keycloak на хост-порту 18080).
     auth_provider: Literal["keycloak", "mock"] = "keycloak"
