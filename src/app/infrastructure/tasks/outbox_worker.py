@@ -10,6 +10,7 @@ unpublish-нутые записи из таблицы `outbox`, публикуе
 """
 
 import asyncio
+from collections.abc import Coroutine
 from dataclasses import fields
 from datetime import UTC, datetime
 from typing import Any
@@ -21,7 +22,12 @@ from app.modules.registration.repository import OutboxRepository
 from app.shared.events import UserRegisteredEvent
 from celery import Celery
 from celery.schedules import schedule
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 
 logger = structlog.get_logger()
 
@@ -53,6 +59,58 @@ def _build_celery() -> Celery:
 
 
 celery_app = _build_celery()
+
+_LOOP: asyncio.AbstractEventLoop | None = None
+"""Постоянный event loop для async-задач Celery.
+
+Prefork-воркер (fork) не наследует loop из родительского процесса — у каждого
+воркера свой. Постоянный loop на процесс решает проблему "attached to a
+different loop": asyncpg-коннекты и async-клиенты живут в одном loop на весь
+жизненный цикл воркера, а не пересоздаются на каждый тик.
+"""
+
+
+def _get_loop() -> asyncio.AbstractEventLoop:
+    """Возвращает (создаёт при первом вызове) постоянный event loop процесса.
+
+    Returns:
+        Текущий event loop воркера (один на процесс).
+    """
+    global _LOOP
+    if _LOOP is None or _LOOP.is_closed():
+        _LOOP = asyncio.new_event_loop()
+        asyncio.set_event_loop(_LOOP)
+    return _LOOP
+
+
+def _run(coro: Coroutine[Any, Any, Any]) -> Any:
+    """Выполняет корутину в постоянном loop текущего процесса.
+
+    Args:
+        coro: корутина для выполнения.
+
+    Returns:
+        Результат корутины.
+    """
+    loop = _get_loop()
+    return loop.run_until_complete(coro)
+
+
+_ENGINE: AsyncEngine | None = None
+"""AsyncEngine на процесс воркера (создаётся лениво при первом тике)."""
+
+
+def _get_engine() -> AsyncEngine:
+    """Возвращает (создаёт при первом вызове) общий AsyncEngine процесса.
+
+    Returns:
+        AsyncEngine с pool_pre_ping (переиспользуется между тиками).
+    """
+    global _ENGINE
+    if _ENGINE is None:
+        settings = get_settings()
+        _ENGINE = create_async_engine(settings.ex_db_url.get_secret_value(), pool_pre_ping=True)
+    return _ENGINE
 
 
 async def publish_outbox_events(
@@ -128,14 +186,14 @@ def _build_event(event_type: str, payload: dict[str, Any]) -> Any | None:
 def publish_outbox_events_task() -> int:
     """Celery-задача: тик публикации outbox (обёртка над async-функцией).
 
+    Engine и event loop создаются один раз на процесс воркера (лениво) —
+    иначе asyncpg-коннекты привязываются к loop, который asyncio.run()
+    закрывает после каждого тика ("attached to a different loop").
+
     Returns:
         int: количество опубликованных событий.
     """
-    settings = get_settings()
-    engine = create_async_engine(settings.ex_db_url.get_secret_value(), pool_pre_ping=True)
+    engine = _get_engine()
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
     event_bus = EventBus()
-    try:
-        return asyncio.run(publish_outbox_events(session_factory, event_bus))
-    finally:
-        asyncio.run(engine.dispose())
+    return _run(publish_outbox_events(session_factory, event_bus))
