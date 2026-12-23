@@ -10,14 +10,15 @@ post {
   auth: none
 }
 
-body:json {
-  {
-    "email": "user@company.ru"
-  }
-}
-
 headers {
   Content-Type: application/json
+  X-Request-ID: reg-step1
+}
+
+body:json {
+  {
+    "email": "az@company.ru"
+  }
 }
 
 tests {
@@ -27,14 +28,14 @@ tests {
       expect(body).to.have.property("step", "email_otp_sent");
     }
   });
-
+  
   test("422 — некорректный формат email", function() {
     if (res.getStatus() === 422) {
       const body = res.getBody();
       expect(body).to.have.property("detail");
     }
   });
-
+  
   test("429 — превышен rate-limit", function() {
     if (res.getStatus() === 429) {
       const body = res.getBody();
@@ -42,7 +43,7 @@ tests {
       expect(body.error).to.have.property("message");
     }
   });
-
+  
   test("503 — сервис временно недоступен", function() {
     if (res.getStatus() === 503) {
       const body = res.getBody();
@@ -53,19 +54,19 @@ tests {
 
 docs {
   Первый шаг регистрации: POST /api/v1/registration/email (модуль registration).
-
+  
   Проверяет email в Keycloak, создаёт pre_auth-сессию в Valkey и отправляет email-OTP.
   User enumeration закрыт: занятый email возвращает тот же ответ, что и свободный (201).
-
+  
   Ответы:
   - 201: {"step": "email_otp_sent"} + cookie reg_pre_auth
   - 422: {"detail": [...]} — некорректный формат email (FastAPI валидация)
   - 429: {"error": {"code": "rate_limited", "message": "Превышен лимит запросов"}}
   - 503: {"error": {"code": "provider_unavailable", "message": "Сервис временно недоступен"}}
-
+  
   Установите переменную коллекции BASE_URL (дефолт http://localhost:8000 — uvicorn).
   Тело по умолчанию — произвольный email; для боевого Keycloak подставьте реальный email.
-
+  
   TODO: cookie reg_pre_auth пока не устанавливается (требует доработки Use Case —
   pre_auth_id должен возвращаться из Use Case в Router).
 }
